@@ -127,6 +127,12 @@ export interface Profile {
       plays?: Partial<HomeStatCopy>;
       ai?: Partial<HomeStatCopy>;
     };
+    /** 首页「人生旅途」是否展示；只有显式 false 才隐藏。 */
+    homeJourneyVisible?: boolean;
+    /** 首页「兴趣爱好」是否展示；只有显式 false 才隐藏。 */
+    homeHobbiesVisible?: boolean;
+    /** 首页兴趣爱好卡片；undefined 时用 defaultHobbies 兜底，[] 表示一项都不展示。 */
+    hobbies?: HobbyItem[];
   };
 }
 
@@ -141,6 +147,24 @@ export const defaultHomeStats = {
   plays: { value: "100W+", label: "播放", detail: "全网作品累计播放量" },
   ai: { value: "6项", label: "AI技能", detail: "熟练使用主流AI工具" },
 } satisfies Record<"works" | "plays" | "ai", HomeStatCopy>;
+
+export interface HobbyItem {
+  id: string;
+  name: string;
+  desc: string;
+  imageUrl?: string;
+  /** 点卡片去哪：某个前台栏目 key，或 "music" = 开始播放背景音乐；空 = 不可点。 */
+  link?: SectionKey | "music" | "";
+}
+
+export const defaultHobbies: HobbyItem[] = [
+  { id: "hobby-build", name: "写代码做产品", desc: "喜欢把一个想法从草图做成能点开的应用：画过「知杏」「心屿」的原型，也写过「庐州GO」和这个网站的代码。", link: "works" },
+  { id: "hobby-users", name: "琢磨用户", desc: "刷到爆款会忍不住拆：谁在看、为什么点赞、评论区在聊什么。109 份大学生问卷和 17 份账号调研，都是这样攒下来的。", link: "slides" },
+  { id: "hobby-ai", name: "折腾 AI", desc: "用 DeepSeek 写词、Suno 唱歌、Seedance 出画面，再用 Codex 串成自动化工作流，总想看看一个点子能被 AI 放大到什么程度。", link: "ai" },
+  { id: "hobby-film", name: "讲电影", desc: "喜欢换个角色的视角重讲一部电影，比如用程蝶衣的口吻讲完 14 分钟的《霸王别姬》，在剪辑里找叙事的节奏。", link: "ai" },
+  { id: "hobby-poem", name: "写诗", desc: "偶尔写几行短诗，记下雨后合肥的傍晚，和那些没说出口的愿望。", link: "poems" },
+  { id: "hobby-music", name: "听歌", desc: "做东西时总开着音乐，单曲循环的时候，最容易冒出新点子。", link: "music" },
+];
 
 /**
  * 各栏目「说明文字」的默认文案。

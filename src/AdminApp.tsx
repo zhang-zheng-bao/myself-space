@@ -58,7 +58,7 @@ import {
 } from "lucide-react";
 import SlidePlayer from "./components/SlidePlayer";
 import { defaultCaseWorks } from "./caseStudies";
-import { Experience, GalleryItem, HomeStatCopy, ImagePost, MusicTrack, Poem, PortfolioData, SlideDeck, ResumeProfile, SectionKey, TreasureItem, AnalyticsCount, AnalyticsRange, AnalyticsSummaryPayload, AnalyticsVisitorsPayload, AssistantConversationMessage, AssistantConversationSummary, AssistantKeywordPayload, TrafficType, VisitRecord, VisitorRecord, Work, WorkLink, defaultHomeStats, defaultPageCopy, isSectionVisible, normalizeSectionOrder, sectionMeta } from "./types";
+import { Experience, GalleryItem, HobbyItem, HomeStatCopy, ImagePost, MusicTrack, Poem, PortfolioData, SlideDeck, ResumeProfile, SectionKey, TreasureItem, AnalyticsCount, AnalyticsRange, AnalyticsSummaryPayload, AnalyticsVisitorsPayload, AssistantConversationMessage, AssistantConversationSummary, AssistantKeywordPayload, TrafficType, VisitRecord, VisitorRecord, Work, WorkLink, defaultHomeStats, defaultHobbies, defaultPageCopy, isSectionVisible, normalizeSectionOrder, sectionCatalog, sectionMeta } from "./types";
 
 const emptyWork: Work = {
   id: "",
@@ -3624,6 +3624,13 @@ export default function AdminApp() {
     );
   }
 
+  function updateHobbies(mutator: (items: HobbyItem[]) => HobbyItem[]) {
+    update((draft) => {
+      const items = (draft.profile.pageCopy?.hobbies ?? defaultHobbies).map((item) => ({ ...item }));
+      editPageCopy(draft, { hobbies: mutator(items) });
+    });
+  }
+
   useEffect(() => {
     // 这次初始探测是**不可信**的：它在挂载那一刻发出去，如果服务器慢（真服务器要
     // 等 Supabase 拉数据），它的响应可能在用户**已经登录成功之后**才回来，
@@ -4846,6 +4853,118 @@ export default function AdminApp() {
                       );
                     })}
                   </div>
+                </ProfileGroup>
+                <ProfileGroup title="首页模块" description="首页「人生旅途」「兴趣爱好」的开关和兴趣爱好卡片">
+                  <div className="space-y-2">
+                    <VisibilitySwitch
+                      name="人生旅途"
+                      hint="关闭后兴趣爱好会顶到人生旅途的位置；经历内容仍用于简历和 3D 书桌。"
+                      checked={data.profile.pageCopy?.homeJourneyVisible !== false}
+                      disabled={saving}
+                      onChange={(next) => {
+                        void mutateAndSave(
+                          (draft) => { editPageCopy(draft, { homeJourneyVisible: next }); },
+                          undefined,
+                          { collapse: false },
+                        );
+                      }}
+                    />
+                    <VisibilitySwitch
+                      name="兴趣爱好"
+                      checked={data.profile.pageCopy?.homeHobbiesVisible !== false}
+                      disabled={saving}
+                      onChange={(next) => {
+                        void mutateAndSave(
+                          (draft) => { editPageCopy(draft, { homeHobbiesVisible: next }); },
+                          undefined,
+                          { collapse: false },
+                        );
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-3">
+                    {(data.profile.pageCopy?.hobbies ?? defaultHobbies).map((item, index) => {
+                      const patchItem = (patch: Partial<HobbyItem>) => {
+                        updateHobbies((items) => items.map((hobby) => hobby.id === item.id ? { ...hobby, ...patch } : hobby));
+                      };
+                      const moveItem = (offset: number) => updateHobbies((items) => {
+                        const target = index + offset;
+                        if (target < 0 || target >= items.length) return items;
+                        const next = [...items];
+                        [next[index], next[target]] = [next[target], next[index]];
+                        return next;
+                      });
+                      return (
+                        <article key={item.id} className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/30 p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <strong className="text-xs font-medium text-emerald-200">兴趣爱好 {index + 1}</strong>
+                            <div className="flex items-center gap-1.5">
+                              <button type="button" aria-label={`上移${item.name || "兴趣爱好"}`} disabled={index === 0} onClick={() => moveItem(-1)} className="inline-flex items-center gap-1 rounded-md border border-zinc-800 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600 disabled:cursor-not-allowed disabled:opacity-40">
+                                <ArrowUp size={13} />上移
+                              </button>
+                              <button type="button" aria-label={`下移${item.name || "兴趣爱好"}`} disabled={index === (data.profile.pageCopy?.hobbies ?? defaultHobbies).length - 1} onClick={() => moveItem(1)} className="inline-flex items-center gap-1 rounded-md border border-zinc-800 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600 disabled:cursor-not-allowed disabled:opacity-40">
+                                <ArrowDown size={13} />下移
+                              </button>
+                              <button type="button" onClick={() => void removeAndSave((draft) => {
+                                const hobbies = draft.profile.pageCopy?.hobbies ?? defaultHobbies;
+                                editPageCopy(draft, { hobbies: hobbies.filter((hobby) => hobby.id !== item.id) });
+                              }, [item.imageUrl || ""])} className="inline-flex items-center gap-1 rounded-md border border-red-900/70 px-2 py-1.5 text-xs text-red-300 hover:border-red-700">
+                                <Trash2 size={13} />删除
+                              </button>
+                            </div>
+                          </div>
+                          <Field label="名称" value={item.name} onChange={(value) => patchItem({ name: value })} />
+                          <Field label="一句话说明" value={item.desc} onChange={(value) => patchItem({ desc: value })} textarea rows={2} />
+                          <div className="flex flex-wrap items-end gap-2">
+                            <div className="min-w-[220px] flex-1">
+                              <Field label="图片 URL" value={item.imageUrl} onChange={(value) => patchItem({ imageUrl: value })} />
+                            </div>
+                            <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-800 px-2.5 py-2 text-xs text-zinc-300 hover:border-zinc-600">
+                              <ImagePlus size={16} />上传图片
+                              <input className="hidden" type="file" accept="image/*" onChange={(event) => upload(event, (url) => {
+                                void deleteMedia([item.imageUrl || ""]);
+                                patchItem({ imageUrl: url });
+                              })} />
+                            </label>
+                            {item.imageUrl && (
+                              <button type="button" onClick={() => {
+                                void deleteMedia([item.imageUrl || ""]);
+                                patchItem({ imageUrl: "" });
+                              }} className="rounded-lg border border-zinc-800 px-2.5 py-2 text-xs text-zinc-300 hover:border-zinc-600">
+                                清除图片
+                              </button>
+                            )}
+                          </div>
+                          {item.imageUrl && (
+                            <div className="rounded-lg border border-zinc-800 bg-black/30 p-2">
+                              <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-zinc-500">图片预览 / PREVIEW</p>
+                              <img src={item.imageUrl} alt={`${item.name || "兴趣爱好"}预览`} referrerPolicy="no-referrer" className="max-h-48 w-full rounded-md bg-black object-contain" />
+                            </div>
+                          )}
+                          <SelectField
+                            label="点击跳转"
+                            value={item.link ?? ""}
+                            options={[
+                              { value: "", label: "不跳转" },
+                              { value: "music", label: "播放背景音乐" },
+                              ...sectionCatalog.filter(({ key }) => key !== "intro").map(({ key, label }) => ({ value: key, label })),
+                            ]}
+                            onChange={(value) => patchItem({ link: value as HobbyItem["link"] })}
+                          />
+                        </article>
+                      );
+                    })}
+                  </div>
+                  <button type="button" onClick={() => updateHobbies((items) => [...items, { id: uid("hobby"), name: "", desc: "", link: "" }])} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-2 text-xs text-emerald-200 hover:border-emerald-300">
+                    <Plus size={14} />＋ 新增爱好
+                  </button>
+                  <SaveCurrentButton
+                    label="保存兴趣爱好"
+                    scoped={(base, draft) => {
+                      const hobbies = draft.profile.pageCopy?.hobbies;
+                      if (hobbies) editPageCopy(base, { hobbies });
+                    }}
+                  />
                 </ProfileGroup>
                 <SaveCurrentButton label="保存全部" />
               </Section>
