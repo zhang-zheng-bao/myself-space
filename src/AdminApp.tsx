@@ -15,20 +15,27 @@ import {
   ArrowUp,
   AtSign,
   Ban,
+  BookOpen,
   Briefcase,
+  Camera,
   Check,
+  Clapperboard,
   CircleAlert,
   ChevronDown,
   ChevronRight,
+  Code2,
+  Coffee,
   Download,
   ExternalLink,
   Eye,
   EyeOff,
   Feather,
   FileText,
+  Gamepad2,
   Gem,
   GripVertical,
   HardDrive,
+  Headphones,
   ImagePlus,
   Images,
   Info,
@@ -43,6 +50,8 @@ import {
   MonitorSmartphone,
   MousePointerClick,
   Music,
+  Palette,
+  Plane,
   Play,
   Plus,
   Presentation,
@@ -52,13 +61,14 @@ import {
   Sparkles,
   Trash2,
   UserRound,
+  UsersRound,
   Video,
   X,
   ZoomIn,
 } from "lucide-react";
 import SlidePlayer from "./components/SlidePlayer";
 import { defaultCaseWorks } from "./caseStudies";
-import { Experience, GalleryItem, HobbyItem, HomeStatCopy, ImagePost, MusicTrack, Poem, PortfolioData, SlideDeck, ResumeProfile, SectionKey, TreasureItem, AnalyticsCount, AnalyticsRange, AnalyticsSummaryPayload, AnalyticsVisitorsPayload, AssistantConversationMessage, AssistantConversationSummary, AssistantKeywordPayload, TrafficType, VisitRecord, VisitorRecord, Work, WorkLink, defaultHomeStats, defaultHobbies, defaultPageCopy, isSectionVisible, normalizeSectionOrder, sectionCatalog, sectionMeta } from "./types";
+import { Experience, GalleryItem, HobbyIconKey, HobbyItem, HomeStatCopy, ImagePost, MusicTrack, Poem, PortfolioData, SlideDeck, ResumeProfile, SectionKey, TreasureItem, AnalyticsCount, AnalyticsRange, AnalyticsSummaryPayload, AnalyticsVisitorsPayload, AssistantConversationMessage, AssistantConversationSummary, AssistantKeywordPayload, TrafficType, VisitRecord, VisitorRecord, Work, WorkLink, defaultHomeStats, defaultHobbies, defaultPageCopy, hobbyIconKeys, isSectionVisible, normalizeSectionOrder, sectionCatalog, sectionMeta } from "./types";
 
 const emptyWork: Work = {
   id: "",
@@ -80,6 +90,40 @@ const emptyExperience: Experience = {
   company: "",
   desc: "",
 };
+
+const hobbyIconLabels: Record<HobbyIconKey, string> = {
+  code: "代码",
+  users: "用户",
+  sparkles: "AI",
+  film: "影视",
+  feather: "写作",
+  music: "音乐",
+  camera: "摄影",
+  book: "阅读",
+  gamepad: "游戏",
+  palette: "设计",
+  plane: "旅行",
+  coffee: "咖啡",
+};
+const hobbyIconComponents: Record<HobbyIconKey, React.ElementType> = {
+  code: Code2,
+  users: UsersRound,
+  sparkles: Sparkles,
+  film: Clapperboard,
+  feather: Feather,
+  music: Music,
+  camera: Camera,
+  book: BookOpen,
+  gamepad: Gamepad2,
+  palette: Palette,
+  plane: Plane,
+  coffee: Coffee,
+};
+const hobbyIconOptions = hobbyIconKeys.map((key) => ({
+  key,
+  label: hobbyIconLabels[key],
+  Icon: hobbyIconComponents[key],
+}));
 
 const emptyGalleryItem: GalleryItem = {
   id: "",
@@ -4884,6 +4928,7 @@ export default function AdminApp() {
                   </div>
                   <div className="space-y-3">
                     {(data.profile.pageCopy?.hobbies ?? defaultHobbies).map((item, index) => {
+                      const SelectedIcon = hobbyIconOptions.find(({ key }) => key === item.icon)?.Icon ?? Sparkles;
                       const patchItem = (patch: Partial<HobbyItem>) => {
                         updateHobbies((items) => items.map((hobby) => hobby.id === item.id ? { ...hobby, ...patch } : hobby));
                       };
@@ -4908,37 +4953,26 @@ export default function AdminApp() {
                               <button type="button" onClick={() => void removeAndSave((draft) => {
                                 const hobbies = draft.profile.pageCopy?.hobbies ?? defaultHobbies;
                                 editPageCopy(draft, { hobbies: hobbies.filter((hobby) => hobby.id !== item.id) });
-                              }, [item.imageUrl || ""])} className="inline-flex items-center gap-1 rounded-md border border-red-900/70 px-2 py-1.5 text-xs text-red-300 hover:border-red-700">
+                              })} className="inline-flex items-center gap-1 rounded-md border border-red-900/70 px-2 py-1.5 text-xs text-red-300 hover:border-red-700">
                                 <Trash2 size={13} />删除
                               </button>
                             </div>
                           </div>
                           <Field label="名称" value={item.name} onChange={(value) => patchItem({ name: value })} />
                           <Field label="一句话说明" value={item.desc} onChange={(value) => patchItem({ desc: value })} textarea rows={2} />
-                          <div className="flex flex-wrap items-end gap-2">
+                          <div className="flex items-end gap-2">
                             <div className="min-w-[220px] flex-1">
-                              <Field label="图片 URL" value={item.imageUrl} onChange={(value) => patchItem({ imageUrl: value })} />
+                              <SelectField
+                                label="图标"
+                                value={item.icon ?? "sparkles"}
+                                options={hobbyIconOptions.map(({ key, label }) => ({ value: key, label }))}
+                                onChange={(value) => patchItem({ icon: value as HobbyIconKey })}
+                              />
                             </div>
-                            <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-800 px-2.5 py-2 text-xs text-zinc-300 hover:border-zinc-600">
-                              <ImagePlus size={16} />上传图片
-                              <input className="hidden" type="file" accept="image/*" onChange={(event) => upload(event, (url) => {
-                                patchItem({ imageUrl: url });
-                              })} />
-                            </label>
-                            {item.imageUrl && (
-                              <button type="button" onClick={() => {
-                                patchItem({ imageUrl: "" });
-                              }} className="rounded-lg border border-zinc-800 px-2.5 py-2 text-xs text-zinc-300 hover:border-zinc-600">
-                                清除图片
-                              </button>
-                            )}
+                            <span className="mb-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-emerald-200">
+                              <SelectedIcon size={16} aria-hidden="true" />
+                            </span>
                           </div>
-                          {item.imageUrl && (
-                            <div className="rounded-lg border border-zinc-800 bg-black/30 p-2">
-                              <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-zinc-500">图片预览 / PREVIEW</p>
-                              <img src={item.imageUrl} alt={`${item.name || "兴趣爱好"}预览`} referrerPolicy="no-referrer" className="max-h-48 w-full rounded-md bg-black object-contain" />
-                            </div>
-                          )}
                           <SelectField
                             label="点击跳转"
                             value={item.link ?? ""}
@@ -4953,7 +4987,7 @@ export default function AdminApp() {
                       );
                     })}
                   </div>
-                  <button type="button" onClick={() => updateHobbies((items) => [...items, { id: uid("hobby"), name: "", desc: "", link: "" }])} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-2 text-xs text-emerald-200 hover:border-emerald-300">
+                  <button type="button" onClick={() => updateHobbies((items) => [...items, { id: uid("hobby"), name: "", desc: "", icon: "sparkles", link: "" }])} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-2 text-xs text-emerald-200 hover:border-emerald-300">
                     <Plus size={14} />＋ 新增爱好
                   </button>
                   <SaveCurrentButton

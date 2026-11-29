@@ -961,9 +961,6 @@ function normalizePageCopy(pageCopy: JsonRecord | undefined, transform: (url?: s
   if (Array.isArray(copy.albumPhotos)) {
     copy.albumPhotos = copy.albumPhotos.map(item => ({...item, imageUrl: transform(String(item.imageUrl || ""))}));
   }
-  if (Array.isArray(copy.hobbies)) {
-    copy.hobbies = copy.hobbies.map(item => item && typeof item === "object" ? {...item, imageUrl: transform(String(item.imageUrl || ""))} : item);
-  }
   if (Array.isArray(copy.albumVideos)) {
     copy.albumVideos = copy.albumVideos.map(item => ({...item, videoUrl: transform(String(item.videoUrl || "")), images: (item.images || []).map(url => transform(String(url)))}));
   }

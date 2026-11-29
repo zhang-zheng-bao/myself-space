@@ -430,33 +430,24 @@ html.portfolio-document body {
 .dashboard-stats em { margin-left: 8px; color: #b4bfbd; font-size: 11px; font-style: normal; }
 .dashboard-stats small { display: block; margin-top: 6px; color: #687572; font-size: 9px; }
 
-.dashboard-hobbies__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(180px, calc((100% - 28px) / 3)), 1fr)); gap: 14px; margin-top: 10px; }
-.dashboard-hobbies__card { position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid rgba(98, 245, 206, 0.2); border-radius: 5px; background: linear-gradient(145deg, rgba(16, 29, 27, 0.9), rgba(7, 12, 14, 0.94)); color: #eff8f5; font: inherit; text-align: left; }
+.dashboard-hobbies__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; border-top: 1px solid var(--portfolio-line); }
+.dashboard-hobbies__card { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 12px; align-items: center; min-width: 0; padding: 14px 18px; border: 0; background: transparent; color: #eff8f5; font: inherit; text-align: left; }
 button.dashboard-hobbies__card { width: 100%; cursor: pointer; }
-.dashboard-hobbies__card::before { position: absolute; z-index: 1; inset: 0; background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(98, 245, 206, 0.16), transparent 58%); content: ""; opacity: 0; pointer-events: none; transition: opacity 220ms ease; }
-.dashboard-hobbies__cover { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; background: #0b1113; }
-.dashboard-hobbies__cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.dashboard-hobbies__fallback { display: grid; width: 100%; height: 100%; place-items: center; background: linear-gradient(145deg, #142520, #080d0f 72%); }
-.dashboard-hobbies__fallback strong { color: var(--portfolio-accent); font-family: "Noto Serif SC", "Songti SC", serif; font-size: clamp(52px, 6vw, 76px); line-height: 1; text-shadow: 0 0 24px rgba(98, 245, 206, 0.22); }
-.dashboard-hobbies__copy { position: relative; z-index: 2; display: flex; min-height: 144px; flex: 1; flex-direction: column; padding: 12px 13px 11px; }
-.dashboard-hobbies__name { font-family: "Noto Serif SC", "Songti SC", serif; font-size: 14px; line-height: 1.45; }
-.dashboard-hobbies__desc { margin-top: 5px; color: #9aa9a5; font-size: 11px; line-height: 1.65; overflow-wrap: anywhere; }
-.dashboard-hobbies__action { display: flex; align-items: center; gap: 5px; margin-top: auto; padding-top: 11px; color: var(--portfolio-accent); font-size: 10px; }
-.dashboard-hobbies__action svg { filter: drop-shadow(0 0 5px rgba(98, 245, 206, 0.4)); }
-.dashboard-hobbies__card:focus-visible { outline: 2px solid var(--portfolio-accent); outline-offset: 3px; }
+.dashboard-hobbies__card:nth-child(odd) { border-right: 1px solid var(--portfolio-line); }
+.dashboard-hobbies__card:nth-child(even) { padding-left: 18px; }
+.dashboard-hobbies__card:nth-child(n + 3) { border-top: 1px solid var(--portfolio-line); }
+.dashboard-hobbies__copy { min-width: 0; }
+.dashboard-hobbies__name { display: block; font-family: "Noto Serif SC", "Songti SC", serif; font-size: 15px; font-weight: var(--weight-bold); line-height: 1.4; }
+.dashboard-hobbies__desc { display: block; margin-top: 3px; color: #9ea9a7; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.dashboard-hobbies__action { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; color: var(--portfolio-accent); font-size: 11px; }
+.dashboard-hobbies__action-arrow { transition: transform 180ms ease; }
+.dashboard-hobbies__card:focus-visible { outline: 2px solid var(--portfolio-accent); outline-offset: -2px; }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .dashboard-hobbies__card { transform: perspective(800px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transition: transform 240ms ease, border-color 240ms ease, box-shadow 240ms ease; }
-  .dashboard-hobbies__card:hover,
-  .dashboard-hobbies__card:focus-visible { transform: perspective(800px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-3px); border-color: rgba(98, 245, 206, 0.58); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28), 0 0 22px rgba(98, 245, 206, 0.08); }
-  .dashboard-hobbies__card:hover::before,
-  .dashboard-hobbies__card:focus-visible::before { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-hobbies__card,
-  .dashboard-hobbies__card::before { transition: none; }
-  .dashboard-hobbies__card:focus-visible { transform: none; }
+  .dashboard-hobbies__card { transition: background-color 180ms ease; }
+  .dashboard-hobbies__card:hover { background: rgba(255, 255, 255, 0.025); }
+  .dashboard-hobbies__card:hover .stat-icon { border-color: rgba(98, 245, 206, 0.52); box-shadow: inset 0 0 20px rgba(98, 245, 206, 0.13), 0 0 18px rgba(98, 245, 206, 0.16); }
+  .dashboard-hobbies__card:hover .dashboard-hobbies__action-arrow { transform: translateX(2px); }
 }
 
 .career-timeline {
@@ -596,9 +587,11 @@ button.dashboard-hobbies__card { width: 100%; cursor: pointer; }
 @media (max-width: 820px) {
   html.portfolio-document body { overflow-y: auto; }
   .portfolio-site { height: auto; min-height: 100vh; overflow: visible; }
-  .dashboard-hobbies__grid { grid-auto-columns: 70vw; grid-auto-flow: column; grid-template-columns: none; gap: 12px; overflow-x: auto; padding: 0 2px 7px; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .dashboard-hobbies__grid::-webkit-scrollbar { display: none; }
-  .dashboard-hobbies__card { scroll-snap-align: start; }
+  .dashboard-hobbies__grid { grid-template-columns: 1fr; }
+  .dashboard-hobbies__card,
+  .dashboard-hobbies__card:nth-child(odd),
+  .dashboard-hobbies__card:nth-child(even) { grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-right: 0; }
+  .dashboard-hobbies__card:nth-child(n + 2) { border-top: 1px solid var(--portfolio-line); }
   .site-header { grid-template-columns: 1fr 54px; height: 62px; }
   .site-brand { border-right: 0; padding-inline: 18px; }
   .site-brand span { display: none; }

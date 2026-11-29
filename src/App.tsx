@@ -5,27 +5,37 @@ import {
   ArrowRight,
   AppWindow,
   BarChart3,
+  BookOpen,
   Bot,
   BriefcaseBusiness,
+  Camera,
+  Clapperboard,
   ChevronDown,
+  Coffee,
+  Code2,
   Compass,
   Download,
   ExternalLink,
   Feather,
   FileText,
+  Gamepad2,
   Github,
+  Headphones,
   ListMusic,
   Repeat,
   Repeat1,
   Mail,
   Menu,
+  Palette,
   Pause,
   Phone,
+  Plane,
   Play,
   SkipBack,
   SkipForward,
   Sparkles,
   TrendingUp,
+  UsersRound,
   Video,
   X,
   ZoomIn,
@@ -47,7 +57,7 @@ import SlidePlayer from "./components/SlidePlayer";
 import Toolbox from "./components/Toolbox";
 import { startVisitTracking } from "./tracking";
 import { contentIdentity, videoIdentity } from "./analytics-model";
-import { FloatingSentencesConfig, GalleryItem, HobbyItem, ImagePost, MusicTrack, Poem, PortfolioData, ResumeProfile, SectionKey, SlideDeck, TreasureItem, Work, defaultHomeStats, defaultHobbies, defaultPageCopy, isSectionVisible, normalizeSectionOrder } from "./types";
+import { FloatingSentencesConfig, GalleryItem, HobbyIconKey, HobbyItem, ImagePost, MusicTrack, Poem, PortfolioData, ResumeProfile, SectionKey, SlideDeck, TreasureItem, Work, defaultHomeStats, defaultHobbies, defaultPageCopy, isSectionVisible, normalizeSectionOrder } from "./types";
 
 type TabKey = SectionKey;
 
@@ -2617,35 +2627,32 @@ function HeroArt() {
   );
 }
 
+const hobbyIcons: Record<HobbyIconKey, React.ElementType> = {
+  code: Code2,
+  users: UsersRound,
+  sparkles: Sparkles,
+  film: Clapperboard,
+  feather: Feather,
+  music: Headphones,
+  camera: Camera,
+  book: BookOpen,
+  gamepad: Gamepad2,
+  palette: Palette,
+  plane: Plane,
+  coffee: Coffee,
+};
+
 function HobbyShowcase({ items, pageCopy, onNavigate }: {
   items: HobbyItem[];
   pageCopy: PortfolioData["profile"]["pageCopy"];
   onNavigate: (tab: TabKey) => void;
 }) {
-  const moveHighlight = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
-    const card = event.currentTarget;
-    const bounds = card.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-    const y = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
-    card.style.setProperty("--mx", `${x * 100}%`);
-    card.style.setProperty("--my", `${y * 100}%`);
-    card.style.setProperty("--tilt-x", `${(0.5 - y) * 12}deg`);
-    card.style.setProperty("--tilt-y", `${(x - 0.5) * 12}deg`);
-  };
-  const resetHighlight = (event: React.PointerEvent<HTMLElement>) => {
-    const card = event.currentTarget;
-    card.style.setProperty("--mx", "50%");
-    card.style.setProperty("--my", "50%");
-    card.style.setProperty("--tilt-x", "0deg");
-    card.style.setProperty("--tilt-y", "0deg");
-  };
-
   return (
     <section className="dashboard-section dashboard-hobbies">
       <div className="section-kicker"><span />兴趣爱好 <b>/</b> HOBBIES</div>
       <div className="dashboard-hobbies__grid">
         {items.map((item) => {
+          const Icon = item.icon ? hobbyIcons[item.icon] ?? Sparkles : Sparkles;
           const isMusicLink = item.link === "music";
           const sectionTarget = item.link && item.link !== "music" ? item.link : null;
           const canNavigate = Boolean(sectionTarget && isSectionVisible(pageCopy, sectionTarget));
@@ -2659,18 +2666,16 @@ function HobbyShowcase({ items, pageCopy, onNavigate }: {
           };
           const content = (
             <>
-              <span className="dashboard-hobbies__cover">
-                {item.imageUrl
-                  ? <img src={item.imageUrl} alt="" referrerPolicy="no-referrer" />
-                  : <span className="dashboard-hobbies__fallback"><strong>{Array.from(item.name)[0] || "趣"}</strong></span>}
-              </span>
+              <span className="dashboard-hobbies__icon stat-icon"><Icon size={20} aria-hidden="true" /></span>
               <span className="dashboard-hobbies__copy">
                 <strong className="dashboard-hobbies__name">{item.name}</strong>
                 <small className="dashboard-hobbies__desc">{item.desc}</small>
                 {interactive && (
                   <span className="dashboard-hobbies__action">
-                    {isMusicLink ? <Play size={13} aria-hidden="true" /> : <ArrowRight size={13} aria-hidden="true" />}
                     {isMusicLink ? "播放音乐" : "去看看"}
+                    {isMusicLink
+                      ? <Play size={13} aria-hidden="true" />
+                      : <ArrowRight className="dashboard-hobbies__action-arrow" size={13} aria-hidden="true" />}
                   </span>
                 )}
               </span>
@@ -2684,8 +2689,6 @@ function HobbyShowcase({ items, pageCopy, onNavigate }: {
               className="dashboard-hobbies__card"
               data-track={`home:hobby:${item.id}`}
               onClick={handleClick}
-              onPointerMove={moveHighlight}
-              onPointerLeave={resetHighlight}
             >
               {content}
             </button>
@@ -2693,8 +2696,6 @@ function HobbyShowcase({ items, pageCopy, onNavigate }: {
             <article
               key={item.id}
               className="dashboard-hobbies__card"
-              onPointerMove={moveHighlight}
-              onPointerLeave={resetHighlight}
             >
               {content}
             </article>
