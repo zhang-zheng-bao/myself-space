@@ -5,27 +5,37 @@ import {
   ArrowRight,
   AppWindow,
   BarChart3,
+  BookOpen,
   Bot,
   BriefcaseBusiness,
+  Camera,
+  Clapperboard,
   ChevronDown,
+  Coffee,
+  Code2,
   Compass,
   Download,
   ExternalLink,
   Feather,
   FileText,
+  Gamepad2,
   Github,
+  Headphones,
   ListMusic,
   Repeat,
   Repeat1,
   Mail,
   Menu,
+  Palette,
   Pause,
   Phone,
+  Plane,
   Play,
   SkipBack,
   SkipForward,
   Sparkles,
   TrendingUp,
+  UsersRound,
   Video,
   X,
   ZoomIn,
@@ -47,7 +57,7 @@ import SlidePlayer from "./components/SlidePlayer";
 import Toolbox from "./components/Toolbox";
 import { startVisitTracking } from "./tracking";
 import { contentIdentity, videoIdentity } from "./analytics-model";
-import { FloatingSentencesConfig, GalleryItem, ImagePost, MusicTrack, Poem, PortfolioData, ResumeProfile, SectionKey, SlideDeck, TreasureItem, Work, defaultHomeStats, defaultPageCopy, isSectionVisible, normalizeSectionOrder } from "./types";
+import { FloatingSentencesConfig, GalleryItem, HobbyIconKey, HobbyItem, ImagePost, MusicTrack, Poem, PortfolioData, ResumeProfile, SectionKey, SlideDeck, TreasureItem, Work, defaultHomeStats, defaultHobbies, defaultPageCopy, isSectionVisible, normalizeSectionOrder } from "./types";
 
 type TabKey = SectionKey;
 
@@ -544,6 +554,26 @@ function AudioBlock({ tracks, autoplay, compact = false, onAutoplaySettled }: { 
     autoplayAttemptedRef.current = false;
     lastScrolledLyricIndexRef.current = -1;
   }, [tracks]);
+
+  useEffect(() => {
+    const startCurrentTrack = () => {
+      const audio = audioRef.current;
+      if (!audio || !currentTrack) return;
+      cancelAnimationFrame(fadeFrameRef.current);
+      audio.volume = 1;
+      if (audio.ended) audio.currentTime = 0;
+      setAutoplayBlocked(false);
+      setPlaybackError("");
+      void audio.play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {
+          setIsPlaying(false);
+          setPlaybackError("播放失败，请点击播放重试");
+        });
+    };
+    window.addEventListener("portfolio:play-music", startCurrentTrack);
+    return () => window.removeEventListener("portfolio:play-music", startCurrentTrack);
+  }, [currentTrack?.audioUrl]);
 
   useEffect(() => {
     if (!autoplay || !autoplayBlocked || !currentTrack) return;
@@ -2597,6 +2627,85 @@ function HeroArt() {
   );
 }
 
+const hobbyIcons: Record<HobbyIconKey, React.ElementType> = {
+  code: Code2,
+  users: UsersRound,
+  sparkles: Sparkles,
+  film: Clapperboard,
+  feather: Feather,
+  music: Headphones,
+  camera: Camera,
+  book: BookOpen,
+  gamepad: Gamepad2,
+  palette: Palette,
+  plane: Plane,
+  coffee: Coffee,
+};
+
+function HobbyShowcase({ items, pageCopy, onNavigate }: {
+  items: HobbyItem[];
+  pageCopy: PortfolioData["profile"]["pageCopy"];
+  onNavigate: (tab: TabKey) => void;
+}) {
+  return (
+    <section className="dashboard-section dashboard-hobbies">
+      <div className="section-kicker"><span />兴趣爱好 <b>/</b> HOBBIES</div>
+      <div className="dashboard-hobbies__grid">
+        {items.map((item) => {
+          const Icon = item.icon ? hobbyIcons[item.icon] ?? Sparkles : Sparkles;
+          const isMusicLink = item.link === "music";
+          const sectionTarget = item.link && item.link !== "music" ? item.link : null;
+          const canNavigate = Boolean(sectionTarget && isSectionVisible(pageCopy, sectionTarget));
+          const interactive = isMusicLink || canNavigate;
+          const handleClick = () => {
+            if (isMusicLink) {
+              window.dispatchEvent(new CustomEvent("portfolio:play-music"));
+            } else if (sectionTarget && canNavigate) {
+              onNavigate(sectionTarget);
+            }
+          };
+          const content = (
+            <>
+              <span className="dashboard-hobbies__icon stat-icon"><Icon size={20} aria-hidden="true" /></span>
+              <span className="dashboard-hobbies__copy">
+                <strong className="dashboard-hobbies__name">{item.name}</strong>
+                <small className="dashboard-hobbies__desc">{item.desc}</small>
+                {interactive && (
+                  <span className="dashboard-hobbies__action">
+                    {isMusicLink ? "播放音乐" : "去看看"}
+                    {isMusicLink
+                      ? <Play size={13} aria-hidden="true" />
+                      : <ArrowRight className="dashboard-hobbies__action-arrow" size={13} aria-hidden="true" />}
+                  </span>
+                )}
+              </span>
+            </>
+          );
+
+          return interactive ? (
+            <button
+              type="button"
+              key={item.id}
+              className="dashboard-hobbies__card"
+              data-track={`home:hobby:${item.id}`}
+              onClick={handleClick}
+            >
+              {content}
+            </button>
+          ) : (
+            <article
+              key={item.id}
+              className="dashboard-hobbies__card"
+            >
+              {content}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function IntroDashboard({ data, onSelectWork, onNavigate }: {
   data: PortfolioData;
   onSelectWork: (work: Work) => void;
@@ -2607,7 +2716,9 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
     ...((data.profile.pageCopy?.poemList || []).map(poemToWork)),
   ];
   const skills = ["短视频运营", "内容策划", "AI工具应用", "原型图绘制", "数据分析", "文案写作"];
-  const statCopy = data.profile.pageCopy?.homeStats;
+  const pageCopy = data.profile.pageCopy;
+  const statCopy = pageCopy?.homeStats;
+  const hobbies = pageCopy?.hobbies ?? defaultHobbies;
   const stats = [
     { icon: Play, ...defaultHomeStats.works, value: statCopy?.works?.value || `${Math.max(10, data.works.length)}+`, ...statCopy?.works },
     { icon: BarChart3, ...defaultHomeStats.plays, ...statCopy?.plays },
@@ -2630,10 +2741,16 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
         </div>
       </section>
 
-      <section className="dashboard-section">
-        <div className="section-kicker"><span />人生旅途 <b>/</b> LIFE JOURNEY</div>
-        <CareerTimeline experiences={data.experiences} />
-      </section>
+      {pageCopy?.homeJourneyVisible !== false && (
+        <section className="dashboard-section">
+          <div className="section-kicker"><span />人生旅途 <b>/</b> LIFE JOURNEY</div>
+          <CareerTimeline experiences={data.experiences} />
+        </section>
+      )}
+
+      {pageCopy?.homeHobbiesVisible !== false && hobbies.length > 0 && (
+        <HobbyShowcase items={hobbies} pageCopy={pageCopy} onNavigate={onNavigate} />
+      )}
 
       <section className="dashboard-section dashboard-works">
         <div className="section-heading-row">

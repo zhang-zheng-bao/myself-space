@@ -95,31 +95,33 @@ export default function InkIntro({ data, works, onSelectWork, onAllWorks, zhText
         </div>
       </section>
 
-      <section className="ink-career">
-        <Heading cn="人生旅途" en="LIFE JOURNEY" />
-        <div ref={timelineRef} className="ink-timeline" onWheel={pauseTimeline} onTouchStart={pauseTimeline} onKeyDown={pauseTimeline} tabIndex={0} aria-label="人生经历时间线，可滚动查看全部经历">
-          <ol>
-            {data.experiences.map((exp, index) => {
-              const Icon = timelineIcons[index % timelineIcons.length];
-              return (
-                <li key={exp.id} className="ink-entry">
-                  <i className="ink-entry__dot" aria-hidden="true" />
-                  <Icon size={28} className="ink-entry__icon" />
-                  <div className="ink-entry__body">
-                    <div className="ink-entry__head">
-                      <time>{zhText(exp.period)}</time>
-                      <span className="ink-entry__bar" aria-hidden="true">|</span>
-                      <h3>{zhText(exp.role)}</h3>
-                      <span className="ink-entry__who">@ {zhText(exp.company)}</span>
+      {data.profile.pageCopy?.homeJourneyVisible !== false && (
+        <section className="ink-career">
+          <Heading cn="人生旅途" en="LIFE JOURNEY" />
+          <div ref={timelineRef} className="ink-timeline" onWheel={pauseTimeline} onTouchStart={pauseTimeline} onKeyDown={pauseTimeline} tabIndex={0} aria-label="人生经历时间线，可滚动查看全部经历">
+            <ol>
+              {data.experiences.map((exp, index) => {
+                const Icon = timelineIcons[index % timelineIcons.length];
+                return (
+                  <li key={exp.id} className="ink-entry">
+                    <i className="ink-entry__dot" aria-hidden="true" />
+                    <Icon size={28} className="ink-entry__icon" />
+                    <div className="ink-entry__body">
+                      <div className="ink-entry__head">
+                        <time>{zhText(exp.period)}</time>
+                        <span className="ink-entry__bar" aria-hidden="true">|</span>
+                        <h3>{zhText(exp.role)}</h3>
+                        <span className="ink-entry__who">@ {zhText(exp.company)}</span>
+                      </div>
+                      <p>{zhText(exp.desc)}</p>
                     </div>
-                    <p>{zhText(exp.desc)}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      </section>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </section>
+      )}
 
       <section className="ink-works">
         <Heading cn="我的作品" en="MY WORKS">
