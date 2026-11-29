@@ -4922,13 +4922,11 @@ export default function AdminApp() {
                             <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-800 px-2.5 py-2 text-xs text-zinc-300 hover:border-zinc-600">
                               <ImagePlus size={16} />上传图片
                               <input className="hidden" type="file" accept="image/*" onChange={(event) => upload(event, (url) => {
-                                void deleteMedia([item.imageUrl || ""]);
                                 patchItem({ imageUrl: url });
                               })} />
                             </label>
                             {item.imageUrl && (
                               <button type="button" onClick={() => {
-                                void deleteMedia([item.imageUrl || ""]);
                                 patchItem({ imageUrl: "" });
                               }} className="rounded-lg border border-zinc-800 px-2.5 py-2 text-xs text-zinc-300 hover:border-zinc-600">
                                 清除图片
