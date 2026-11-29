@@ -131,7 +131,7 @@ export interface Profile {
     homeJourneyVisible?: boolean;
     /** 首页「兴趣爱好」是否展示；只有显式 false 才隐藏。 */
     homeHobbiesVisible?: boolean;
-    /** 首页兴趣爱好卡片；undefined 时用 defaultHobbies 兜底，[] 表示一项都不展示。 */
+    /** 首页兴趣爱好卡片；undefined 时用 defaultHobbies 兜底，[] 表示一项都不展示；imageUrl 必须经 normalizePageCopy 处理以避免签名 URL 过期。 */
     hobbies?: HobbyItem[];
   };
 }
