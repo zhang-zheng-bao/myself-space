@@ -18,7 +18,7 @@ test('recognition acknowledgements remain enabled when captions are hidden', () 
   };
   assert.equal(avatarCreateBody({ ...validSettings, captions: false }).audio.enable_transcription, true);
   assert.equal(avatarCreateBody({ ...validSettings, captions: true }).audio?.enable_transcription, true);
-  assert.ok(avatarCreateBody(validSettings).idle_timeout_seconds > validSettings.maxSeconds);
+  assert.equal(avatarCreateBody(validSettings).idle_timeout_seconds, validSettings.idleSeconds);
   assert.equal(parseAvatarSettings(validSettings)?.captions, true);
   const { captions: _captions, ...withoutCaptions } = validSettings;
   assert.equal(parseAvatarSettings(withoutCaptions), null);
@@ -34,10 +34,8 @@ test('cloud hangup failures are actionable without exposing arbitrary provider c
   assert.equal(typeof avatarHangupError('__proto__'), 'string');
 });
 
-const mockAsr = { ready: async () => {}, transcribe: async () => '测试语音' };
-
-for (const [showCaptions, realtime] of [[true, false], [false, false], [true, true]]) {
-test(`video session acknowledges speech, realtime=${realtime}, captions=${showCaptions}, and hangs up on disconnect`, { timeout: 8000 }, async () => {
+for (const showCaptions of [true, false]) {
+test(`video session acknowledges speech, captions=${showCaptions}, and hangs up on disconnect`, { timeout: 8000 }, async () => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'myspace-avatar-'));
   process.env.TOOL_SETTINGS_FILE = path.join(folder, 'test-settings.enc');
   process.env.TOOL_SETTINGS_SECRET = 'test-only-encryption-secret-32-characters';
@@ -50,18 +48,16 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     if (signal.type === 1) {
       socket.send(JSON.stringify({ type: 2, payload: { conn_init_ack: { success: true } } }));
       socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: '你好呀' } } }));
-      socket.send(JSON.stringify({ type: 9, payload: { text_msg: { content: '介绍一下你自己' } } }));
+      for (const msg_id of [1, 1, 2]) {
+        socket.send(JSON.stringify({ type: 9, payload: { text_msg: { msg_id, content: utterance } } }));
+      }
+      socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: 'OK' } } }));
     }
-    if (signal.type === 99) {
-      texts.push(signal);
-      socket.send(JSON.stringify({ type: 9, payload: signal.payload }));
-      if (texts.length === 5) socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: '全部收到' } } }));
-    }
+    if (signal.type === 99) texts.push(signal);
     if (signal.type === 5) hangup.resolve(signal);
   }));
   const texts: any[] = [];
-  const utterances = ['嗯，嗯。', '嗯，我听到了。', '好', '对', '继续', '继续'];
-  let localIndex = 0;
+  const utterance = 'hello';
   const calls: { url: string; body: any }[] = [];
   const app = express();
   app.use(express.json());
@@ -94,13 +90,6 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
       assert.equal(key, 'vda_test_only');
       return new WebSocket(`ws://127.0.0.1:${address.port}`);
     },
-  }, undefined, { ...mockAsr, transcribe: async () => utterances[localIndex++] }, async (input, _credentials, options) => {
-    let segId = 0;
-    for await (const _chunk of input) {
-      const segment = { segId, text: utterances[segId++] };
-      options.onResult([segment, segment]);
-    }
-    return [];
   });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -148,11 +137,6 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     assert.deepEqual(await clone.json(), { voice: 'new_voice' });
     const currentSettings = readToolSettings();
     currentSettings.avatarCall!.captions = showCaptions;
-    if (realtime) {
-      currentSettings.iflytekAppId = 'test';
-      currentSettings.secrets.iflytekApiKey = 'test';
-      currentSettings.secrets.iflytekApiSecret = 'test';
-    }
     writeToolSettings(currentSettings);
     const beforeOldClient = calls.length;
     const stale = await fetch(url + '/api/assistant/call', { method: 'POST', headers: { 'x-test-admin': '1' } });
@@ -162,19 +146,15 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     const response = await fetch(url + '/api/assistant/call', { method: 'POST', headers: admin, signal: controller.signal });
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
     let events = '';
-    while (!events.includes('"type":"reply"')) {
+    while ((events.match(/"type":"reply"/g) || []).length < 2) {
       const next = await reader.read();
       assert.equal(next.done, false);
       events += next.value;
     }
     assert.match(events, /"type":"ready"/);
-    assert.doesNotMatch(events, /"type":"speech"/);
-    if (showCaptions) {
-      assert.ok(events.includes('"type":"caption","data":{"role":"assistant","text":"你好呀"}'));
-      assert.doesNotMatch(events, /介绍一下你自己/);
-    } else {
-      assert.doesNotMatch(events, /"type":"caption"|你好呀|介绍一下你自己/);
-    }
+    assert.equal((events.match(/"type":"speech"/g) || []).length, 2);
+    assert.equal((events.match(/"role":"user"/g) || []).length, showCaptions ? 2 : 0);
+    if (!showCaptions) assert.doesNotMatch(events, /"type":"caption"|hello/);
     assert.doesNotMatch(events, /vda_test_only|测试角色提示词/);
     assert.equal(calls.at(-1)?.body.avatar.persona, '测试角色提示词');
     assert.equal(calls.at(-1)?.body.avatar.voice, 'original_voice');
@@ -182,30 +162,7 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     assert.equal(calls.at(-1)?.body.audio.enable_transcription, true);
     assert.equal((await fetch(url + '/api/assistant/call', { method: 'POST', headers: admin })).status, 429);
     const ready = events.split('\n\n').filter(s => s.startsWith('data: ')).map(s => JSON.parse(s.slice(6))).find(s => s.type === 'ready');
-    assert.equal(ready.data.realtime, realtime);
-    const audioUrl = url + '/api/assistant/call/' + ready.data.sessionId + (realtime ? '/stream' : '/audio');
-    const audioHeaders = { 'x-test-admin': '1', 'Content-Type': 'application/octet-stream' };
-    assert.equal((await fetch(audioUrl, {method:'POST'})).status, 401);
-    assert.equal((await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(1)})).status, 400);
-    for(let i=0;i<utterances.length;i++) {
-      const result = await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(6400)});
-      assert.equal(result.status, realtime || i === 0 ? 204 : 200);
-      if (!realtime && i > 0) assert.equal((await result.json()).text, utterances[i]);
-    }
-    await new Promise(r => setTimeout(r, 20));
-    assert.equal(texts.length,5);
-    assert.deepEqual(texts.map(message => message.payload.text_msg.content), utterances.slice(1));
-    let replies = 0;
-    while (replies < 2) {
-      const next = await reader.read();
-      assert.equal(next.done, false);
-      events += next.value;
-      replies = (events.match(/"type":"reply"/g) || []).length;
-    }
-    const parsedEvents = events.split('\n\n').filter(s => s.startsWith('data: ')).map(s => JSON.parse(s.slice(6)));
-    assert.equal(parsedEvents.filter(e => e.type === 'speech').length, 5);
-    assert.equal(parsedEvents.filter(e => e.type === 'caption' && e.data.role === 'user').length, showCaptions ? 5 : 0,
-      'Each actual utterance appears once, including repeated identical speech and provider echoes');
+    assert.equal(texts.length, 0);
     await reader.cancel();
     const message = await Promise.race([hangup.promise, new Promise((_, reject) => {
       setTimeout(() => reject(new Error('missing upstream hangup')), 2000).unref();
@@ -217,7 +174,7 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     assert.equal((await fetch(history)).status, 401);
     assert.equal((await fetch(video)).status, 401);
     assert.equal((await fetch(video.replace('visitor-a', 'visitor-b'), {headers: admin})).status, 404);
-    const write = { ...audioHeaders, 'X-Video-Offset': '0' };
+    const write = { 'x-test-admin': '1', 'Content-Type': 'application/octet-stream', 'X-Video-Offset': '0' };
     for (let attempt = 0; attempt < 2; attempt++) {
       assert.equal((await fetch(video, { method: 'PUT', headers: write, body: Buffer.from('abcdef') })).status, 204);
     }
@@ -229,9 +186,8 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     const [record] = await (await fetch(history, {headers: admin})).json();
     assert.equal(record.complete, true);
     assert.ok(record.ended >= record.started);
-    assert.deepEqual(record.lines.filter((line: any) => line.role === 'user').map((line: any) => line.text), utterances.slice(1));
+    assert.deepEqual(record.lines.filter((line: any) => line.role === 'user').map((line: any) => line.text), [utterance, utterance]);
     assert.ok(record.lines.some((line: any) => line.role === 'assistant' && line.text === '你好呀'));
-    assert.equal((await fetch(audioUrl, { method: 'POST', headers: audioHeaders, body: Buffer.alloc(6400) })).status, 410);
   } finally {
     controller.abort();
     server.closeAllConnections();
@@ -270,7 +226,7 @@ for (const ownCos of [true, false]) {
         return {};
       },
       dial: () => { throw new Error('Unexpected WebSocket connection'); },
-    }, { stripSignature, sign: url => { signedInputs.push(url); return sign(url); } }, mockAsr);
+    }, { stripSignature, sign: url => { signedInputs.push(url); return sign(url); } });
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

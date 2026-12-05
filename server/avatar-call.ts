@@ -1,10 +1,7 @@
 import { openCallArchive, registerArchiveRoutes } from './call-archive';
 import { VOICE_CAPTURE_VERSION } from '../src/voice/protocol';
-import { PassThrough } from 'node:stream';
-import { recognizeContinuousPcmWithIflytek } from './iflytek-realtime.cjs';
 import { randomUUID } from 'node:crypto';
-import { raw, type Express, type RequestHandler } from 'express';
-import { voiceAsr } from './voice-asr';
+import type { Express, RequestHandler } from 'express';
 import { voiceLog } from './voice-log';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { WebSocket } from 'ws';
@@ -66,9 +63,7 @@ export function avatarCreateBody(config: AvatarCallSettings) {
     audio: { enable_transcription: true },
     vad: { type: config.interruption, silence_duration_ms: config.silenceMs },
     llm: { temperature: config.temperature },
-    // Text input does not refresh the provider's audio-idle clock. Enforce
-    // inactivity locally and keep this fallback beyond our hard call limit.
-    idle_timeout_seconds: config.maxSeconds + 60,
+    idle_timeout_seconds: config.idleSeconds,
   };
 }
 
@@ -105,56 +100,11 @@ async function provider(key: string, pathname: string, body?: unknown, signal?: 
 
 const dial = (url: string, key: string) => new WebSocket(url, { headers: { Authorization: `Token ${key}` }, handshakeTimeout: 10_000, maxPayload: 256 * 1024, followRedirects: false });
 
-function isStandaloneHum(text: string) {
-  return /^嗯+$/u.test(text.replace(/[\s\p{P}…~～]/gu, ''));
-}
-
 export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, supabase: SupabaseClient | null,
   transport = { request: provider, dial },
   mediaUrls = { stripSignature: (url: string) => url, sign: (url: string) => url },
-  asr: Pick<typeof voiceAsr, 'ready' | 'transcribe'> = voiceAsr, recognizeRealtime = recognizeContinuousPcmWithIflytek) {
+) {
   registerArchiveRoutes(app, requireAdmin, safeOrigin);
-  const sessions = new Map<string, { signal: AbortSignal; send(text: string): Promise<void>; processing: boolean; input?: PassThrough; startRealtime?: () => void; observeAudio?: (pcm: Buffer, remotePeak?: string) => void }>();
-  app.post(callPath + '/:session/stream', safeOrigin, requireAdmin, raw({ type: 'application/octet-stream', limit: '64kb' }), (req, res) => {
-    const session = sessions.get(String(req.params.session));
-    const input = session?.input;
-    if (!input || input.destroyed) return res.sendStatus(410);
-    if (!Buffer.isBuffer(req.body) || !req.body.length || req.body.length % 2) return res.sendStatus(400);
-    if (input.readableLength + input.writableLength > 96000) return res.status(429).json({error:'实时音频积压，请重新接通。'});
-    session.startRealtime?.();
-    session.startRealtime = undefined;
-    session.observeAudio?.(req.body, req.get('X-Remote-Audio-Peak'));
-    input.write(req.body);
-    res.sendStatus(204);
-  });
-  app.post(callPath + '/:session/audio', safeOrigin, requireAdmin, raw({ type: 'application/octet-stream', limit: 960000 }), async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    const session = sessions.get(req.params.session as string);
-    if (!session || session.signal.aborted) return res.status(410).json({ error: '通话已结束，请重新接通。' });
-    if (session.input) return res.sendStatus(409);
-    if (!Buffer.isBuffer(req.body) || req.body.length < 3840 || req.body.length % 2) return res.status(400).json({ error: '需要 16kHz 单声道 PCM16 音频。' });
-    if (session.processing) return res.status(429).json({ error: '上一句还在识别，请稍后再说。' });
-    session.processing = true;
-    const disconnected = new AbortController();
-    const signal = AbortSignal.any([session.signal, disconnected.signal]);
-    res.on('close', () => { if (!res.writableEnded) disconnected.abort(); });
-    const started = Date.now();
-    const diagnostic = { session: req.params.session, utterance: randomUUID(), audioMs: req.body.length / 32 };
-    voiceLog('audio_received', diagnostic);
-    try {
-      const text = await asr.transcribe(req.body, signal);
-      signal.throwIfAborted();
-      voiceLog('recognized', { ...diagnostic, decodeMs: Date.now() - started, textLength: text.length });
-      if (!/[\p{L}\p{N}]/u.test(text)) return res.status(422).json({ error: '收到音频，但未识别出文字；请检查麦克风或提高增益。' });
-      if (isStandaloneHum(text)) return res.status(204).end();
-      await session.send(text);
-      voiceLog('text_sent', diagnostic);
-      res.json({ text, decodeMs: Date.now() - started });
-    } catch (error) {
-      voiceLog('utterance_failed', { ...diagnostic, cancelled: signal.aborted });
-      if (!res.destroyed) res.status(502).json({ error: signal.aborted ? '本句已取消。' : error instanceof Error ? error.message : '语音识别失败。' });
-    } finally { session.processing = false; }
-  });
   let busy = false;
   let lastCall = 0;
   let lastClone = 0;
@@ -268,15 +218,8 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     const key = keyFrom(stored);
     if (!config.enabled || !key) return res.status(503).json({ error: '数字人通话尚未启用。' });
     if (req.get('X-Voice-Capture') !== VOICE_CAPTURE_VERSION) return res.status(409).json({ error: '语音功能已更新，请刷新页面后重新发起通话。' });
-    if (config.model !== 'vidu-s2' || config.voiceProvider !== 'qwen_omni') return res.status(400).json({ error: '独立语音识别需要 vidu-s2 / qwen_omni，请在后台调整。' });
     if (busy || Date.now() - lastCall < 3000) return res.status(429).json({ error: '已有通话正在进行，请稍后重试。' });
     busy = true;
-    const { iflytekAppId: appId, secrets } = stored;
-    const credentials = appId && secrets.iflytekApiKey && secrets.iflytekApiSecret
-      ? { appId, apiKey: secrets.iflytekApiKey, apiSecret: secrets.iflytekApiSecret } : null;
-    try { if (!credentials) await asr.ready(); }
-    catch { busy = false; return res.status(503).json({ error: '开源语音模型未就绪，请检查服务器安装日志。' }); }
-    if (res.destroyed) { busy = false; return; }
     lastCall = Date.now();
     const id = randomUUID();
     const conn = randomUUID();
@@ -289,15 +232,14 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     catch { busy = false; return res.status(503).json({ error: '无法创建通话档案。' }); }
     const abort = new AbortController();
     let liveId = '';
+    const captionIds = new Set<string>();
     let sequence = 0;
     let upstream: WebSocket | undefined;
     let readyAt: number | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     let limit: ReturnType<typeof setTimeout> | undefined;
-    let idle: ReturnType<typeof setTimeout> | undefined;
     let done = false;
-    let logAudioWindow: (() => void) | undefined;
     let pongs = true;
     let rtc: { token: string; userId: string } | undefined;
     function event(type: string, data: unknown = null) {
@@ -306,19 +248,13 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     function signal(type: number, payload: unknown) {
       upstream?.send(JSON.stringify({ type, live_id: liveId, conn_id: conn, seq_id: ++sequence, payload }), () => {});
     }
-    function touchInput() {
-      clearTimeout(idle);
-      idle = setTimeout(() => finish('idle_timeout', '长时间没有新的语音输入，通话已结束。'), config.idleSeconds * 1000);
-    }
     function finish(reason: string, error?: string) {
       if (done) return;
       done = true;
-      logAudioWindow?.();
-      sessions.delete(id);
       voiceLog('call_end', { session: id, reason });
       try { archive?.end(reason); } catch { console.error('[avatar-call] archive end failed'); }
       abort.abort();
-      clearTimeout(retry); clearTimeout(limit); clearTimeout(idle); clearInterval(heartbeat);
+      clearTimeout(retry); clearTimeout(limit); clearInterval(heartbeat);
       if (upstream?.readyState === WebSocket.OPEN) {
         signal(5, { hangup: { hangup_reason: 'user_end' } });
         upstream.close();
@@ -339,7 +275,6 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     event('connecting', { sessionId: id });
     limit = setTimeout(() => finish('setup_timeout', '连接超时，请稍后重试。'), 60_000);
     heartbeat = setInterval(() => {
-      logAudioWindow?.();
       if (res.destroyed) return finish('client_closed');
       if (upstream?.readyState === WebSocket.OPEN) {
         if (!pongs) return finish('connection_lost', '通话服务连接中断。');
@@ -375,83 +310,24 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
             readyAt = Date.now();
             clearTimeout(limit);
             limit = setTimeout(() => finish('time_limit'), config.maxSeconds * 1000);
-            touchInput();
-            const input = credentials ? new PassThrough() : undefined;
-            sessions.set(id, { input, signal: abort.signal, processing: false, send: async text => {
-              if (done || upstream?.readyState !== WebSocket.OPEN) throw new Error('数字人连接已断开。');
-              await new Promise<void>((resolve, reject) => {
-                const timer = setTimeout(() => reject(new Error('发送文字超时，请挂断重连。')), 5000);
-                upstream!.send(JSON.stringify({ type: 99, live_id: liveId, conn_id: conn, seq_id: ++sequence,
-                  payload: { text_msg: { msg_id: randomUUID(), content: text, timestamp: Date.now() } } }), error => {
-                  clearTimeout(timer); if (error) reject(new Error('发送文字失败，请挂断重连。')); else resolve();
-                });
-              });
-              archive?.line('user', text);
-              touchInput();
-              event('speech');
-              if (config.captions) event('caption', { role: 'user', text: text.slice(0, 500) });
-            } });
-            if (input) {
-              const delivered = new Set<number>();
-              let received = 0, forwarded = 0, activeBytes = 0, remotePeak: number | null = null;
-              let previousReceived = 0, previousForwarded = 0, previousFinals = 0, windowStart = Date.now();
-              sessions.get(id)!.observeAudio = (pcm, remote) => {
-                received += pcm.length;
-                for (let start = 0; start < pcm.length; start += 1280) {
-                  const end = Math.min(start + 1280, pcm.length);
-                  let sum = 0;
-                  for (let i = start; i < end; i += 2) sum += pcm.readInt16LE(i) ** 2;
-                  // RMS above -40 dBFS indicates energy, including environmental noise.
-                  if (sum >= (end - start) / 2 * 327.68 ** 2) activeBytes += end - start;
-                }
-                if (remote && /^\d{1,3}$/.test(remote) && Number(remote) <= 100) remotePeak = Math.max(remotePeak ?? 0, Number(remote));
-              };
-              logAudioWindow = () => {
-                const now = Date.now();
-                voiceLog('stream_window', { session: id, windowMs: now - windowStart,
-                  receivedMs: (received - previousReceived) / 32, activeMs: activeBytes / 32,
-                  forwardedMs: (forwarded - previousForwarded) / 32, queuedMs: (received - forwarded) / 32,
-                  finals: delivered.size - previousFinals, remotePeak });
-                windowStart = now; previousReceived = received; previousForwarded = forwarded;
-                previousFinals = delivered.size; activeBytes = 0; remotePeak = null;
-              };
-              let pending = Promise.resolve();
-              let cancel: (() => void) | undefined;
-              abort.signal.addEventListener('abort', () => { input.destroy(); cancel?.(); }, { once: true });
-              sessions.get(id)!.startRealtime = () => {
-                voiceLog('stream_started', { session: id });
-                void recognizeRealtime(input, credentials, {
-                  registerTask(task) { cancel = task.cancel; },
-                  onProgress(bytes: number) { forwarded = bytes; },
-                  isCancelled: () => done,
-                  onResult(segments) {
-                    for (const { segId, text: rawText } of segments) {
-                      const text = rawText.replace(/^[\s，,、；;]+/u, '');
-                      if (delivered.has(segId) || !/[\p{L}\p{N}]/u.test(text) || isStandaloneHum(text)) continue;
-                      delivered.add(segId);
-                      voiceLog('realtime_final', { session: id, segId, textLength: text.length });
-                      pending = pending.then(async () => { await sessions.get(id)?.send(text); })
-                        .catch(() => finish('text_send_failed', '识别文字发送失败，请重新接通。'));
-                    }
-                  },
-                }).then(() => { if (!done) finish('asr_closed', '实时转写连接已结束，请重新接通。'); })
-                  .catch(() => { if (!done) finish('asr_error', '后台实时转写服务连接失败，请检查服务状态后重新接通。'); });
-              };
-            }
-            voiceLog('call_ready', { session: id, liveId, asr: credentials ? 'iflytek' : 'local', captureVersion: VOICE_CAPTURE_VERSION });
-            event('ready', { ...rtc, sessionId: id, realtime: !!input });
+            event('ready', { ...rtc, sessionId: id });
           } else if (ack.error_code === 'NOT_READY') retry = setTimeout(init, 2000);
           else finish('handshake_rejected', '数字人未能就绪，请检查后台配置。');
         } else if (readyAt && (message?.type === 9 || message?.type === 10)) {
           const content = message.payload?.text_msg?.content;
           if (typeof content === 'string' && content.trim()) {
-            voiceLog('provider_caption', { session: id, role: message.type === 9 ? 'user' : 'assistant', textLength: content.length });
-            // Type 9 echoes our type 99 input; local ASR already emitted its caption.
-            if (message.type === 10) {
-              try { archive?.line('assistant', content.trim()); } catch { return finish('archive_failed', '通话文字保存失败。'); }
-              event('reply');
-              if (config.captions) event('caption', { role: 'assistant', text: content.trim().slice(0, 500) });
+            const role = message.type === 9 ? 'user' : 'assistant';
+            const msgId = message.payload.text_msg.msg_id;
+            if (msgId != null) {
+              const key = role + '/' + msgId;
+              if (captionIds.has(key)) return;
+              captionIds.add(key);
             }
+            const text = content.trim();
+            voiceLog('provider_caption', { session: id, role, textLength: text.length });
+            try { archive?.line(role, text); } catch { return finish('archive_failed', '通话文字保存失败。'); }
+            event(role === 'user' ? 'speech' : 'reply');
+            if (config.captions) event('caption', { role, text: text.slice(0, 500) });
           }
         } else if (message?.type === 6) finish('remote_ended', avatarHangupError(message.payload?.hangup?.hangup_reason));
       });
