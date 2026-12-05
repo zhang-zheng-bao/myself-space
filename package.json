@@ -11,10 +11,13 @@
     "setup:wanchuang": "node scripts/install-wanchuang-runtime.mjs",
     "check:wanchuang": "node scripts/install-wanchuang-runtime.mjs --check",
     "clean": "rm -rf dist server uploads",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "prebuild": "node scripts/prepare-voice-vad.mjs",
+    "predev": "node scripts/prepare-voice-vad.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@ricky0123/vad-web": "0.0.31",
     "@supabase/supabase-js": "^2.76.1",
     "@tailwindcss/vite": "^4.1.14",
     "@types/compression": "^1.8.1",
@@ -30,6 +33,7 @@
     "mammoth": "^1.12.3",
     "motion": "^12.23.24",
     "multer": "^2.1.1",
+    "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "6.4.299",
     "playwright-core": "^1.64.1",
     "pptx-preview": "1.0.7",

@@ -6,9 +6,17 @@
   `6e170e1f53406d6e014a695413957ebf01db02e3`. Apache-2.0;
   see `Apache-2.0.txt` and the upstream `dsh-voice-ai-girlfriend-NOTICE.txt`.
   Upstream comments are retained. No upstream media assets are included.
-- `src/voice/recorder.ts` and `segmenter.ts`: new integration following the
+- `src/voice/recorder.ts`: new integration following the
   author's 16 kHz PCM / HTTP speech-recognition architecture, adapted for
   continuous utterances, cancellation and Vidu text input.
+- Endpoint detection: [ricky0123/vad](https://github.com/ricky0123/vad),
+  `@ricky0123/vad-web@0.0.31` (ISC), using its FrameProcessor and
+  [Silero VAD](https://github.com/snakers4/silero-vad) v5 model (MIT).
+  Browser inference uses `onnxruntime-web@1.31.1` (MIT). License texts are
+  retained alongside this file. Build scripts serve model/WASM assets from
+  this site's versioned `/voice-vad/` directory, without external CDN requests.
+  `scripts/check-voice-endpoint.mjs` exercises five Chinese speech samples
+  mixed with continuous noise through the real browser AudioWorklet and model.
 - Recognition runtime: [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx),
   Apache-2.0, npm `sherpa-onnx-node@2.0.3`.
 - Model: Alibaba Group / [FunAudioLLM SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall),

@@ -1,5 +1,5 @@
 import { MIC_CAPTURE_WORKLET_SOURCE } from './mic-capture';
-import { Segmenter } from './segmenter';
+import { createSpeechDetector } from './speech-detector';
 
 export async function captureVoice(stream: MediaStream, gain: number, signal: AbortSignal,
   callbacks: { level(rms: number): void; status(text: string): void; utterance(pcm: ArrayBuffer, signal: AbortSignal): Promise<void>; error(text: string): void }) {
@@ -23,13 +23,14 @@ export async function captureVoice(stream: MediaStream, gain: number, signal: Ab
       }
     } finally { running = false; }
   };
-  const segments = new Segmenter(pcm => {
+  let segments: Awaited<ReturnType<typeof createSpeechDetector>> | undefined;
+  const emit = (pcm: ArrayBuffer) => {
     if (queue.length >= 3) { callbacks.error('语音处理跟不上，请稍等再说；本句未发送。'); return; }
     queue.push(pcm); void drain();
-  }, () => callbacks.status('正在收音…停顿后自动识别，也可以点击发送当前语音'));
+  };
   const dispose = () => {
     if (stopped) return;
-    stopped = true; generation.abort(); queue = []; segments.reset();
+    stopped = true; generation.abort(); queue = []; segments?.dispose();
     node?.disconnect(); source?.disconnect(); volume.disconnect();
     stream.getTracks().forEach(track => track.stop());
     void context.close().catch(() => {});
@@ -38,15 +39,21 @@ export async function captureVoice(stream: MediaStream, gain: number, signal: Ab
   signal.addEventListener('abort', dispose, { once: true });
   try {
     signal.throwIfAborted();
+    callbacks.status('正在加载人声检测…');
+    segments = await createSpeechDetector(emit, () => callbacks.status('正在收音…停顿后自动识别，也可以点击发送当前语音'), callbacks.error);
+    if (signal.aborted) { segments.dispose(); signal.throwIfAborted(); }
     await context.audioWorklet.addModule(url); await context.resume(); signal.throwIfAborted();
-    node = new AudioWorkletNode(context, 'mic-capture', { numberOfInputs: 1, numberOfOutputs: 0 });
+    node = new AudioWorkletNode(context, 'mic-capture', { numberOfInputs: 1, numberOfOutputs: 0, processorOptions: { chunkMs: 32 } });
     source = context.createMediaStreamSource(stream); source.connect(volume).connect(node);
     node.port.onmessage = event => {
       if (paused || stopped || !(event.data instanceof ArrayBuffer)) return;
-      callbacks.level(segments.push(new Int16Array(event.data)));
+      const frame = new Int16Array(event.data);
+      callbacks.level(Math.sqrt(frame.reduce((sum, n) => sum + (n / 32768) ** 2, 0) / frame.length));
+      segments.push(frame);
     };
     node.onprocessorerror = () => callbacks.error('麦克风采集处理器出错，请挂断重连。');
     for (const track of stream.getAudioTracks()) track.onended = () => { if (!stopped) callbacks.error('麦克风已断开，请挂断后重新选择设备。'); };
+    callbacks.status('可以说话了，停顿后自动识别');
     return {
       dispose,
       flush: () => { if (!paused) segments.flush(); },
