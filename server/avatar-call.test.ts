@@ -48,8 +48,8 @@ test(`video session acknowledges speech, captions=${showCaptions}, and hangs up 
     if (signal.type === 1) {
       socket.send(JSON.stringify({ type: 2, payload: { conn_init_ack: { success: true } } }));
       socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: '你好呀' } } }));
-      for (const msg_id of [1, 1, 2]) {
-        socket.send(JSON.stringify({ type: 9, payload: { text_msg: { msg_id, content: utterance } } }));
+      for (const [msg_id, content] of [[1, '？。'], [1, '？ 和数学的'], [1, '？ 和数学的'], [2, '。 更喜欢哪一门科目？']]) {
+        socket.send(JSON.stringify({ type: 9, payload: { text_msg: { msg_id, content } } }));
       }
       socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: 'OK' } } }));
     }
@@ -57,7 +57,6 @@ test(`video session acknowledges speech, captions=${showCaptions}, and hangs up 
     if (signal.type === 5) hangup.resolve(signal);
   }));
   const texts: any[] = [];
-  const utterance = 'hello';
   const calls: { url: string; body: any }[] = [];
   const app = express();
   app.use(express.json());
@@ -166,7 +165,10 @@ test(`video session acknowledges speech, captions=${showCaptions}, and hangs up 
     assert.match(events, /"type":"ready"/);
     assert.equal((events.match(/"type":"speech"/g) || []).length, 2);
     assert.equal((events.match(/"role":"user"/g) || []).length, showCaptions ? 2 : 0);
-    if (!showCaptions) assert.doesNotMatch(events, /"type":"caption"|hello/);
+    if (showCaptions) {
+      assert.match(events, /"text":"和数学的"/);
+      assert.match(events, /"text":"更喜欢哪一门科目？"/);
+    } else assert.doesNotMatch(events, /"type":"caption"|和数学的/);
     assert.doesNotMatch(events, /vda_test_only|测试角色提示词/);
     assert.equal(calls.at(-1)?.body.avatar.persona, '测试角色提示词');
     assert.equal(calls.at(-1)?.body.avatar.voice, 'original_voice');
@@ -198,7 +200,7 @@ test(`video session acknowledges speech, captions=${showCaptions}, and hangs up 
     const [record] = await (await fetch(history, {headers: admin})).json();
     assert.equal(record.complete, true);
     assert.ok(record.ended >= record.started);
-    assert.deepEqual(record.lines.filter((line: any) => line.role === 'user').map((line: any) => line.text), [utterance, utterance]);
+    assert.deepEqual(record.lines.filter((line: any) => line.role === 'user').map((line: any) => line.text), ['和数学的', '更喜欢哪一门科目？']);
     assert.ok(record.lines.some((line: any) => line.role === 'assistant' && line.text === '你好呀'));
   } finally {
     controller.abort();

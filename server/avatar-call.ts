@@ -105,6 +105,10 @@ async function provider(key: string, pathname: string, body?: unknown, signal?: 
 
 const dial = (url: string, key: string) => new WebSocket(url, { headers: { Authorization: `Token ${key}` }, handshakeTimeout: 10_000, maxPayload: 256 * 1024, followRedirects: false });
 
+function cleanUserTranscript(text: string) {
+  return text.trim().replace(/^(?:[\s，,、；;。？！?!]|\.(?!\d))+/u, '');
+}
+
 function isStandaloneHum(text: string) {
   return /^嗯+$/u.test(text.replace(/[\s\p{P}…~～]/gu, ''));
 }
@@ -142,7 +146,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     const diagnostic = { session: req.params.session, utterance: randomUUID(), audioMs: req.body.length / 32 };
     voiceLog('audio_received', diagnostic);
     try {
-      const text = await asr.transcribe(req.body, signal);
+      const text = cleanUserTranscript(await asr.transcribe(req.body, signal));
       signal.throwIfAborted();
       voiceLog('recognized', { ...diagnostic, decodeMs: Date.now() - started, textLength: text.length });
       if (!/[\p{L}\p{N}]/u.test(text)) return res.status(422).json({ error: '收到音频，但未识别出文字；请检查麦克风或提高增益。' });
@@ -433,7 +437,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                     isCancelled: () => done,
                     onResult(segments) {
                       for (const { segId, text: rawText } of segments) {
-                        const text = rawText.replace(/^[\s，,、；;]+/u, '');
+                        const text = cleanUserTranscript(rawText);
                         if (delivered.has(segId) || !/[\p{L}\p{N}]/u.test(text) || isStandaloneHum(text)) continue;
                         delivered.add(segId);
                         voiceLog('realtime_final', { session: id, segId, textLength: text.length });
@@ -455,13 +459,14 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
           if (typeof content === 'string' && content.trim()) {
             const role = message.type === 9 ? 'user' : 'assistant';
             if (legacy && role === 'user') return; // Echo of our own text input.
+            const text = role === 'user' ? cleanUserTranscript(content) : content.trim();
+            if (!text) return;
             const msgId = message.payload.text_msg.msg_id;
             if (msgId != null) {
               const key = role + '/' + msgId;
               if (captionIds.has(key)) return;
               captionIds.add(key);
             }
-            const text = content.trim();
             voiceLog('provider_caption', { session: id, role, textLength: text.length });
             try { archive?.line(role, text); } catch { return finish('archive_failed', '通话文字保存失败。'); }
             event(role === 'user' ? 'speech' : 'reply');
