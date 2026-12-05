@@ -13,6 +13,7 @@ import COS from "cos-nodejs-sdk-v5";
 import mammoth from "mammoth";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { WebSocket } from "ws";
+import { clearCallArchives } from "./server/call-archive";
 import { registerAvatarCall } from "./server/avatar-call";
 import { createServer as createViteServer } from "vite";
 import compression from "compression";
@@ -2886,6 +2887,7 @@ async function startServer() {
       }
       const { error: mErr } = await memoriesQ;
       if (mErr && !missingSchema(mErr.message)) return res.status(500).json({ error: mErr.message });
+      clearCallArchives(all ? undefined : keys);
       const { error: vErr } = await visitsQ;
       if (vErr) return res.status(500).json({ error: vErr.message });
       const { error: pErr } = await visitorsQ;

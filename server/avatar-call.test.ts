@@ -105,7 +105,7 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const admin = { 'X-Voice-Capture': VOICE_CAPTURE_VERSION, 'x-test-admin': '1', 'Content-Type': 'application/json' };
+  const admin = { 'X-Voice-Capture': VOICE_CAPTURE_VERSION, 'X-Call-Visitor': 'visitor-a', 'X-Call-Mime': 'video/webm', 'x-test-admin': '1', 'Content-Type': 'application/json' };
   const settings = '/api/admin/assistant/call/settings';
   const controller = new AbortController();
   try {
@@ -212,6 +212,25 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     })]);
     assert.equal(message.live_id, '900719925474099312');
     assert.equal(message.payload.hangup.hangup_reason, 'user_end');
+    const history = url + '/api/admin/analytics/visitors/visitor-a/calls';
+    const video = history + '/' + ready.data.sessionId + '/video';
+    assert.equal((await fetch(history)).status, 401);
+    assert.equal((await fetch(video)).status, 401);
+    assert.equal((await fetch(video.replace('visitor-a', 'visitor-b'), {headers: admin})).status, 404);
+    const write = { ...audioHeaders, 'X-Video-Offset': '0' };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.equal((await fetch(video, { method: 'PUT', headers: write, body: Buffer.from('abcdef') })).status, 204);
+    }
+    assert.equal((await fetch(video, {method: 'PUT', headers: {...write, 'X-Video-Offset': '6', 'X-Video-End': 'complete'}})).status, 204);
+    const range = await fetch(video, {headers: {...admin, Range: 'bytes=2-4'}});
+    assert.equal(range.status, 206);
+    assert.equal(range.headers.get('content-type'), 'video/webm');
+    assert.equal(await range.text(), 'cde');
+    const [record] = await (await fetch(history, {headers: admin})).json();
+    assert.equal(record.complete, true);
+    assert.ok(record.ended >= record.started);
+    assert.deepEqual(record.lines.filter((line: any) => line.role === 'user').map((line: any) => line.text), utterances.slice(1));
+    assert.ok(record.lines.some((line: any) => line.role === 'assistant' && line.text === '你好呀'));
     assert.equal((await fetch(audioUrl, { method: 'POST', headers: audioHeaders, body: Buffer.alloc(6400) })).status, 410);
   } finally {
     controller.abort();
@@ -274,7 +293,7 @@ for (const ownCos of [true, false]) {
       });
       assert.equal(clone.status, 200);
       assert.equal(calls.find(call => call.url === '/live/v1/voices/clone')?.body.audio_url, sign(audioUrl));
-      const call = await fetch(base + '/api/assistant/call', { method: 'POST', headers: { 'X-Voice-Capture': VOICE_CAPTURE_VERSION } });
+      const call = await fetch(base + '/api/assistant/call', { method: 'POST', headers: { 'X-Voice-Capture': VOICE_CAPTURE_VERSION, 'X-Call-Visitor': 'tester', 'X-Call-Mime': 'video/webm' } });
       await call.text();
       assert.equal(calls.find(call => call.url === '/live/s_avatar/realtime')?.body.avatar.image_uri, sign(imageUrl));
       assert.deepEqual(signedInputs, [audioUrl, imageUrl]);

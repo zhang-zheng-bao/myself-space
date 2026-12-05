@@ -1,10 +1,13 @@
 import "./assistant-video-call.css";
 import { useEffect, useRef, useState } from 'react';
+import { getVisitorKey } from '../tracking';
+import { recordCall } from '../voice/call-recording';
 import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
 import { VOICE_CAPTURE_VERSION } from '../voice/protocol';
 import { captureVoice } from '../voice/recorder';
 
 type Rtc = {
+  getAudioTrack(userId: string): MediaStreamTrack | undefined | Promise<MediaStreamTrack | undefined>;
   on(name: string, handler: (...args: any[]) => void): void;
   setChannelProfile(profile: string): void | Promise<void>;
   setDefaultSubscribeAllRemoteAudioStreams(enabled: boolean): void;
@@ -133,7 +136,6 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
   const [audioControlBusy, setAudioControlBusy] = useState(false);
   const [captions, setCaptions] = useState<{ id: number; role: 'user' | 'assistant'; text: string }[]>([]);
   const [micLevel, setMicLevel] = useState(0);
-  const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [availability, setAvailability] = useState<'checking' | 'ready' | 'preview' | 'disabled' | 'error'>('checking');
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
   const [microphoneId, setMicrophoneId] = useState(readStoredMicrophone);
@@ -281,7 +283,6 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         const status = await response.json();
         if (!controller.signal.aborted) {
           setAvailability(status.enabled === true ? 'ready' : 'disabled');
-          setCaptionsEnabled(status.captions !== false);
         }
       } catch {
         if (!controller.signal.aborted) setAvailability('error');
@@ -311,6 +312,8 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     let remoteEnd = false;
     let mediaTimeout: number | undefined;
     let callStream: MediaStream | undefined;
+    let recording: ReturnType<typeof recordCall> | undefined;
+    const started = Date.now();
     const element = video.current;
     const clearMediaTimeout = () => window.clearTimeout(mediaTimeout);
     element?.addEventListener('playing', clearMediaTimeout);
@@ -321,6 +324,8 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     const fail = (text: string) => { failure = text; controller.abort(); };
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前页面无法使用麦克风，请用 HTTPS 或本地浏览器打开。');
+      if (!element) throw new Error('无法录制通话画面。');
+      recording = recordCall(element);
       const pendingMicrophoneTest = microphoneTestRequest.current;
       if (pendingMicrophoneTest) await pendingMicrophoneTest.catch(() => {});
       signal.throwIfAborted();
@@ -333,6 +338,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         }).then(async stream => {
           if (signal.aborted) { stream.getTracks().forEach(track => track.stop()); return; }
           callStream = stream;
+          recording?.attach('microphone', stream.getAudioTracks()[0]);
           setNoiseStatus(noiseSuppressionStatus(stream));
           await refreshMicrophones();
         }, error => {
@@ -347,7 +353,8 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
       signal.throwIfAborted();
       if (!(await sdk.isSupported()).support) throw new Error('当前浏览器不支持音视频通话，请用 Chrome 或 Edge 重试。');
       signal.throwIfAborted();
-      const response = await fetch('/api/assistant/call', { method: 'POST', headers: { 'X-Voice-Capture': VOICE_CAPTURE_VERSION }, signal });
+      const visitor = getVisitorKey();
+      const response = await fetch('/api/assistant/call', { method: 'POST', headers: { 'X-Voice-Capture': VOICE_CAPTURE_VERSION, 'X-Call-Visitor': visitor, 'X-Call-Mime': recording.mime, 'X-Call-Start': String(started) }, signal });
       if (!response.ok || !response.body) throw new Error((await response.json().catch(() => null))?.error || '无法发起通话。');
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let pending = '';
@@ -361,6 +368,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
           for (const frame of frames) {
             if (!frame.startsWith('data: ')) continue;
             const { type, data } = JSON.parse(frame.slice(6));
+            if (type === 'connecting' && data?.sessionId) recording.bind('/api/admin/analytics/visitors/' + encodeURIComponent(visitor) + '/calls/' + encodeURIComponent(data.sessionId) + '/video');
             if (type === 'error') { failure = data; remoteEnd = true; setCaptions([]); break; }
             if (type === 'end') {
               remoteEnd = true;
@@ -400,6 +408,14 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                   if (signal.aborted) return;
                   const code = typeof error === 'number' ? error : (error as { code?: unknown })?.code;
                   fail(`音视频服务发生错误${typeof code === 'number' ? `（${code}）` : ''}，请检查网络及麦克风后重试。`);
+                });
+                let audioRevision = 0;
+                engine.on('audioSubscribeStateChanged', (userId: string, _previous: number, next: number) => {
+                  const revision = ++audioRevision;
+                  recording?.attach('remote');
+                  if (next === 3 && engine) void Promise.resolve(engine.getAudioTrack(userId)).then(track => {
+                    if (!signal.aborted && revision === audioRevision) recording?.attach('remote', track);
+                  }).catch(() => {});
                 });
                 engine.on('videoSubscribeStateChanged', (userId: string, _previous: number, next: number) => {
                   const element = video.current;
@@ -463,6 +479,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     } catch (error) {
       if (!signal.aborted) failure = error instanceof Error && error.name !== 'TypeError' ? error.message : '通话连接已断开，请稍后重试。';
     } finally {
+      void recording?.stop().catch(() => { if (mounted.current && !active.current) setMessage('通话已结束，录像未完整上传。'); });
       controller.abort();
       callStream?.getTracks().forEach(track => track.stop());
       window.clearTimeout(mediaTimeout);
@@ -506,7 +523,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         <strong>{phase === 'idle' ? identityName + ' · 视频通话' : '正在连接画面…'}</strong>
         {phase === 'idle' && <small>{{
           checking: '正在检查通话状态…',
-          ready: captionsEnabled ? '通话使用麦克风，双方说话会显示字幕。' : '语音视频通话，使用麦克风。',
+          ready: '开始后将保存全程数字人画面、双方声音和对话文字，供账号后台回看。',
           preview: '当前为管理员预览，请先登录后台。',
           disabled: '暂时无法接通，请稍后再试。',
           error: '暂时无法读取通话状态，请返回后重试。',

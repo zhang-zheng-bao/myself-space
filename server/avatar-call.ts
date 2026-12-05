@@ -1,3 +1,4 @@
+import { openCallArchive, registerArchiveRoutes } from './call-archive';
 import { VOICE_CAPTURE_VERSION } from '../src/voice/protocol';
 import { PassThrough } from 'node:stream';
 import { recognizeContinuousPcmWithIflytek } from './iflytek-realtime.cjs';
@@ -112,6 +113,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
   transport = { request: provider, dial },
   mediaUrls = { stripSignature: (url: string) => url, sign: (url: string) => url },
   asr: Pick<typeof voiceAsr, 'ready' | 'transcribe'> = voiceAsr, recognizeRealtime = recognizeContinuousPcmWithIflytek) {
+  registerArchiveRoutes(app, requireAdmin, safeOrigin);
   const sessions = new Map<string, { signal: AbortSignal; send(text: string): Promise<void>; processing: boolean; input?: PassThrough; startRealtime?: () => void; observeAudio?: (pcm: Buffer, remotePeak?: string) => void }>();
   app.post(callPath + '/:session/stream', safeOrigin, requireAdmin, raw({ type: 'application/octet-stream', limit: '64kb' }), (req, res) => {
     const session = sessions.get(String(req.params.session));
@@ -279,6 +281,12 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     const id = randomUUID();
     const conn = randomUUID();
     const created = new Date();
+    const visitor = req.get('X-Call-Visitor');
+    let archive: ReturnType<typeof openCallArchive>;
+    const clientStart = Number(req.get('X-Call-Start'));
+    const started = Math.min(created.getTime(), Math.max(created.getTime() - 300000, clientStart || created.getTime()));
+    try { archive = openCallArchive(visitor || '', id, req.get('X-Call-Mime') || '', started); }
+    catch { busy = false; return res.status(503).json({ error: '无法创建通话档案。' }); }
     const abort = new AbortController();
     let liveId = '';
     let sequence = 0;
@@ -308,6 +316,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       logAudioWindow?.();
       sessions.delete(id);
       voiceLog('call_end', { session: id, reason });
+      try { archive?.end(reason); } catch { console.error('[avatar-call] archive end failed'); }
       abort.abort();
       clearTimeout(retry); clearTimeout(limit); clearTimeout(idle); clearInterval(heartbeat);
       if (upstream?.readyState === WebSocket.OPEN) {
@@ -327,7 +336,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     res.on('close', () => finish('client_closed'));
     res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
-    event('connecting');
+    event('connecting', { sessionId: id });
     limit = setTimeout(() => finish('setup_timeout', '连接超时，请稍后重试。'), 60_000);
     heartbeat = setInterval(() => {
       logAudioWindow?.();
@@ -377,6 +386,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   clearTimeout(timer); if (error) reject(new Error('发送文字失败，请挂断重连。')); else resolve();
                 });
               });
+              archive?.line('user', text);
               touchInput();
               event('speech');
               if (config.captions) event('caption', { role: 'user', text: text.slice(0, 500) });
@@ -415,7 +425,8 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   onProgress(bytes: number) { forwarded = bytes; },
                   isCancelled: () => done,
                   onResult(segments) {
-                    for (const { segId, text } of segments) {
+                    for (const { segId, text: rawText } of segments) {
+                      const text = rawText.replace(/^[\s，,、；;]+/u, '');
                       if (delivered.has(segId) || !/[\p{L}\p{N}]/u.test(text) || isStandaloneHum(text)) continue;
                       delivered.add(segId);
                       voiceLog('realtime_final', { session: id, segId, textLength: text.length });
@@ -437,6 +448,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
             voiceLog('provider_caption', { session: id, role: message.type === 9 ? 'user' : 'assistant', textLength: content.length });
             // Type 9 echoes our type 99 input; local ASR already emitted its caption.
             if (message.type === 10) {
+              try { archive?.line('assistant', content.trim()); } catch { return finish('archive_failed', '通话文字保存失败。'); }
               event('reply');
               if (config.captions) event('caption', { role: 'assistant', text: content.trim().slice(0, 500) });
             }

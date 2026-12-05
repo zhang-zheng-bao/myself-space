@@ -1,3 +1,4 @@
+import { VisitorCalls } from "./components/VisitorCalls";
 import { readUniversityBooks } from "./desk/universityBooks";
 import React, { ChangeEvent, createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7201,7 +7202,7 @@ export default function AdminApp() {
                               </div>
                             </div>
                           ) : (
-                            <div className="space-y-3">
+                            <div className="space-y-3" key={chatVisitorKey}>
                               <div className="flex flex-wrap items-end justify-between gap-2 border-b border-zinc-800/80 pb-3">
                                 <div>
                                   <h3 className="text-sm font-semibold text-white">{selectedVisitor?.label || `访客 ${shortVisitorKey(chatVisitorKey)}`}</h3>
@@ -7209,6 +7210,7 @@ export default function AdminApp() {
                                 </div>
                                 <span className="text-[11px] text-zinc-500">{chats?.loading ? "读取中…" : `${chats?.conversations.length ?? 0} 个会话`}</span>
                               </div>
+                              <VisitorCalls visitor={chatVisitorKey} refresh={analyticsRefresh} />
                               {chats?.loading ? (
                                 <p className="flex items-center gap-2 py-4 text-xs text-zinc-500"><Loader2 className="animate-spin" size={12} /> 正在读取聊天会话…</p>
                               ) : !chats?.conversations.length ? (
