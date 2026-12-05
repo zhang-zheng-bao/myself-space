@@ -1,3 +1,5 @@
+import { artcMember, synthesizeAvatarVoice } from './avatar-minimax';
+import { setTimeout as delay } from 'node:timers/promises';
 import { openCallArchive, registerArchiveRoutes } from './call-archive';
 import { VOICE_CAPTURE_VERSION } from '../src/voice/protocol';
 import { PassThrough } from 'node:stream';
@@ -13,13 +15,13 @@ import { readToolSettings, writeToolSettings } from './tool-settings';
 import { avatarAgent, registerAvatarDify } from './avatar-dify';
 
 export type AvatarCallSettings = {
-  speechMode?: 'native' | 'legacy' | 'agent'; enabled: boolean; model: 'vidu-s1' | 'vidu-s2'; persona: string; greeting: string;
+  speechMode?: 'native' | 'legacy' | 'agent' | 'minimax'; rtcAppId?: string; minimaxVoice?: string; minimaxModel?: string; enabled: boolean; model: 'vidu-s1' | 'vidu-s2'; persona: string; greeting: string;
   avatarId: string; imageUrl: string; voice: string; voiceProvider: 'qwen_omni' | 'doubao'; idleSeconds: number; maxSeconds: number;
   interruption: 'server' | 'semantic'; silenceMs: number; temperature: number;
   idleAction: boolean; personaEnhance: boolean; captions: boolean; updatedAt?: string;
 };
 const defaults: AvatarCallSettings = {
-  speechMode: 'native', enabled: false, model: 'vidu-s2', persona: '', greeting: '', avatarId: '', imageUrl: '',
+  rtcAppId: '', minimaxVoice: '', minimaxModel: 'speech-2.8-turbo', speechMode: 'native', enabled: false, model: 'vidu-s2', persona: '', greeting: '', avatarId: '', imageUrl: '',
   voice: '', voiceProvider: 'qwen_omni', idleSeconds: 60, maxSeconds: 300, interruption: 'semantic', silenceMs: 400,
   temperature: 0.7, idleAction: false, personaEnhance: false, captions: true,
 };
@@ -37,10 +39,13 @@ const safeOrigin: RequestHandler = (req, res, next) => {
 };
 
 export function parseAvatarSettings(body: any): AvatarCallSettings | null {
-  if (!body || (body.speechMode !== undefined && !['native', 'legacy', 'agent'].includes(body.speechMode)) || !['vidu-s1', 'vidu-s2'].includes(body.model) || !['server', 'semantic'].includes(body.interruption)
+  if (!body || (body.speechMode !== undefined && !['native', 'legacy', 'agent', 'minimax'].includes(body.speechMode)) || !['vidu-s1', 'vidu-s2'].includes(body.model) || !['server', 'semantic'].includes(body.interruption)
     || !['qwen_omni', 'doubao'].includes(body.voiceProvider)
     || ['enabled', 'idleAction', 'personaEnhance', 'captions'].some(key => typeof body[key] !== 'boolean')
     || !short(body.persona, 8000) || !short(body.greeting, 1000) || !short(body.avatarId, 160)
+    || (body.rtcAppId !== undefined && !short(body.rtcAppId, 128))
+    || (body.minimaxVoice !== undefined && !short(body.minimaxVoice, 256))
+    || (body.minimaxModel !== undefined && !['speech-2.8-turbo', 'speech-2.8-hd'].includes(body.minimaxModel))
     || !short(body.imageUrl, 2048) || !short(body.voice, 128)
     || (body.imageUrl.trim() && !httpsUrl(body.imageUrl.trim()))
     || !within(body.idleSeconds, 10, 300) || !Number.isInteger(body.idleSeconds)
@@ -48,7 +53,7 @@ export function parseAvatarSettings(body: any): AvatarCallSettings | null {
     || !within(body.silenceMs, 200, 1500) || !Number.isInteger(body.silenceMs)
     || !within(body.temperature, 0, 1.5)) return null;
   const { enabled, model, persona, greeting, avatarId, imageUrl, voice, voiceProvider, idleSeconds, maxSeconds, interruption, silenceMs, temperature, idleAction, personaEnhance, captions } = body;
-  return { speechMode: body.speechMode ?? 'native', enabled, model, persona: persona.trim(), greeting: greeting.trim(), avatarId: avatarId.trim(),
+  return { rtcAppId: body.rtcAppId?.trim(), minimaxVoice: body.minimaxVoice?.trim(), minimaxModel: body.minimaxModel, speechMode: body.speechMode ?? 'native', enabled, model, persona: persona.trim(), greeting: greeting.trim(), avatarId: avatarId.trim(),
     imageUrl: imageUrl.trim(), voice: voice.trim(), voiceProvider, idleSeconds, maxSeconds, interruption, silenceMs,
     temperature, idleAction, personaEnhance, captions };
 }
@@ -57,17 +62,17 @@ export function avatarCreateBody(config: AvatarCallSettings) {
   return {
     call_mode: 'video', character_id: '1', model: config.model,
     avatar: {
-      persona: config.persona, name: '个人虚拟人',
+      persona: config.speechMode === 'agent' ? '按提供的文本播报。' : config.persona, name: '个人虚拟人',
       ...(config.avatarId ? { id: config.avatarId } : { image_uri: config.imageUrl }),
       ...(config.voice ? { voice: config.voice } : {}),
       ...(config.speechMode === 'agent' ? { greeting_disabled: true } : config.greeting ? { greeting_instruction: config.greeting } : {}),
-      idle_action: config.idleAction, persona_enhance: config.personaEnhance,
+      idle_action: config.idleAction, persona_enhance: config.speechMode !== 'agent' && config.personaEnhance,
     },
     ...(config.model === 'vidu-s2' ? { voice_model: { provider: config.voiceProvider, ...(config.speechMode === 'agent' && config.voice ? { doubao: { voice: config.voice } } : {}) } } : {}),
     // Recognition acknowledgements stay available even when visible captions are off.
     audio: { enable_transcription: true },
     vad: { type: config.interruption, silence_duration_ms: config.silenceMs },
-    llm: { temperature: config.temperature },
+    ...(config.speechMode === 'agent' ? {} : { llm: { temperature: config.temperature } }),
     // Text input does not refresh the provider's audio-idle clock. Enforce
     // inactivity locally and keep this fallback beyond our hard call limit.
     idle_timeout_seconds: (config.speechMode === 'legacy' || config.speechMode === 'agent') ? config.maxSeconds + 60 : config.idleSeconds,
@@ -118,7 +123,7 @@ function isStandaloneHum(text: string) {
 export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, supabase: SupabaseClient | null,
   transport = { request: provider, dial },
   mediaUrls = { stripSignature: (url: string) => url, sign: (url: string) => url },
-  asr: Pick<typeof voiceAsr, 'ready' | 'transcribe'> = voiceAsr, recognizeRealtime = recognizeContinuousPcmWithIflytek) {
+  asr: Pick<typeof voiceAsr, 'ready' | 'transcribe'> = voiceAsr, recognizeRealtime = recognizeContinuousPcmWithIflytek, synthesize = synthesizeAvatarVoice) {
   registerArchiveRoutes(app, requireAdmin, safeOrigin);
   registerAvatarDify(app, requireAdmin, safeOrigin);
   const sessions = new Map<string, { signal: AbortSignal; greet?: () => Promise<void>; send(text: string): Promise<void>; processing: boolean; input?: PassThrough; startRealtime?: () => void; observeAudio?: (pcm: Buffer, remotePeak?: string) => void }>();
@@ -171,7 +176,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
   let busy = false;
   let lastCall = 0;
   let lastClone = 0;
-  const masked = (stored: ReturnType<typeof readToolSettings>) => ({ ...current(stored), configured: Boolean(keyFrom(stored)) });
+  const masked = (stored: ReturnType<typeof readToolSettings>) => ({ ...current(stored), rtcConfigured: !!stored.secrets.avatarRtcKey, minimaxConfigured: !!stored.secrets.avatarMinimaxKey, configured: Boolean(keyFrom(stored)) });
   app.get(adminPath + '/settings', requireAdmin, (_req, res) => {
     res.set('Cache-Control', 'no-store');
     try { res.json(masked(readToolSettings())); }
@@ -180,7 +185,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
   app.put(adminPath + '/settings', safeOrigin, requireAdmin, (req, res) => {
     const next = parseAvatarSettings(req.body);
     const key = req.body?.apiKey;
-    if (!next || (key !== undefined && (!short(key, 300) || (key.trim() && !/^vda_[\w-]+$/.test(key.trim()))))) {
+    if (!next || ['rtcAppKey', 'minimaxApiKey'].some(field => req.body[field] !== undefined && !short(req.body[field], 16000)) || (key !== undefined && (!short(key, 300) || (key.trim() && !/^vda_[\w-]+$/.test(key.trim()))))) {
       return res.status(400).json({ error: '设置格式不正确，请检查密钥、形象链接和通话时长。' });
     }
     try {
@@ -192,9 +197,16 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       if (next.speechMode === 'agent' && (next.model !== 'vidu-s2' || next.voiceProvider !== 'doubao')) {
         return res.status(400).json({ error: 'Agent 播报需要 S2 模型和豆包音色服务。' });
       }
+      for (const field of ['rtcAppId', 'minimaxVoice', 'minimaxModel'] as const) next[field] ??= current(stored)[field];
+      if (req.body.rtcAppKey?.trim()) stored.secrets.avatarRtcKey = req.body.rtcAppKey.trim();
+      if (req.body.minimaxApiKey?.trim()) stored.secrets.avatarMinimaxKey = req.body.minimaxApiKey.trim();
+      const component = next.speechMode === 'minimax';
+      if (component && next.enabled && (!next.rtcAppId || !stored.secrets.avatarRtcKey || !stored.secrets.avatarMinimaxKey || !next.minimaxVoice || !avatarAgent(stored, 'config-check'))) {
+        return res.status(400).json({ error: '请先配置 Dify Agent、MiniMax 密钥和音色，以及阿里云 RTC App ID 和 App Key。' });
+      }
       if (key?.trim()) stored.secrets.avatarCallApiKey = key.trim();
-      if (next.enabled && (!keyFrom(stored) || !next.persona || (!next.avatarId && !next.imageUrl))) {
-        return res.status(400).json({ error: '启用前请填写 API Key、人设和形象。' });
+      if (next.enabled && (!keyFrom(stored) || (!component && next.speechMode !== 'agent' && !next.persona) || (!next.avatarId && !next.imageUrl))) {
+        return res.status(400).json({ error: component || next.speechMode === 'agent' ? '启用前请填写 API Key 和形象。' : '启用前请填写 API Key、人设和形象。' });
       }
       stored.avatarCall = { ...next, imageUrl: mediaUrls.stripSignature(next.imageUrl), updatedAt: new Date().toISOString() };
       writeToolSettings(stored);
@@ -216,8 +228,10 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       for (const { items, shared } of sources) {
         for (const item of items) {
           const voice = item?.voice;
-          if (typeof voice !== 'string' || !voice.trim() || !short(voice, 128) || voices.has(voice)) continue;
-          voices.set(voice, {
+          if (typeof voice !== 'string' || !voice.trim() || !short(voice, 128)) continue;
+          const id = JSON.stringify([item.provider, voice]);
+          if (voices.has(id)) continue;
+          voices.set(id, {
             voice, shared,
             provider: typeof item.provider === 'string' && item.provider.length <= 32 ? item.provider : '',
           });
@@ -289,9 +303,11 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     if (!config.enabled || !key) return res.status(503).json({ error: '数字人通话尚未启用。' });
     if (req.get('X-Voice-Capture') !== VOICE_CAPTURE_VERSION) return res.status(409).json({ error: '语音功能已更新，请刷新页面后重新发起通话。' });
     const id = randomUUID();
-    const agentMode = config.speechMode === 'agent';
+    const component = config.speechMode === 'minimax';
+    const agentMode = component || config.speechMode === 'agent';
     const ask = agentMode ? avatarAgent(stored, 'avatar-' + id) : null;
-    if (agentMode && (!ask || config.model !== 'vidu-s2' || config.voiceProvider !== 'doubao')) {
+    if (component && (!ask || !config.rtcAppId || !stored.secrets.avatarRtcKey || !stored.secrets.avatarMinimaxKey || !config.minimaxVoice)) return res.status(400).json({ error: '组件版通话配置不完整。' });
+    if (!component && agentMode && (!ask || config.model !== 'vidu-s2' || config.voiceProvider !== 'doubao')) {
       return res.status(400).json({ error: '请配置所选 Agent 的密钥，并选择 S2 模型和豆包音色服务。' });
     }
     const externalAsr = config.speechMode === 'legacy' || agentMode;
@@ -325,6 +341,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     let idle: ReturnType<typeof setTimeout> | undefined;
     let done = false;
     let generating = false;
+    let playback: AbortController | undefined;
     let logAudioWindow: (() => void) | undefined;
     let pongs = true;
     let rtc: { token: string; userId: string } | undefined;
@@ -336,8 +353,30 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     }
     function touchInput() {
       clearTimeout(idle);
-      if (done || generating) return;
+      if (done || generating || playback) return;
       idle = setTimeout(() => finish('idle_timeout', '长时间没有新的语音输入，通话已结束。'), config.idleSeconds * 1000);
+    }
+    function interruptPlayback() {
+      if (!playback) return;
+      playback.abort();
+      playback = undefined;
+      signal(7, {});
+      touchInput();
+    }
+    async function playAudio(audio: Buffer, control: AbortController) {
+      const playing = AbortSignal.any([abort.signal, control.signal]);
+      try {
+        for (let offset = 0; offset < audio.length; offset += 4800) {
+          playing.throwIfAborted();
+          const frame = audio.subarray(offset, offset + 4800);
+          await new Promise<void>((resolve, reject) => upstream!.send(frame, error => error ? reject(error) : resolve()));
+          await delay(frame.length / 48, undefined, { signal: playing });
+        }
+      } catch {
+        if (!playing.aborted) finish('audio_send_failed', '组件音频发送失败。');
+      } finally {
+        if (playback === control) { playback = undefined; touchInput(); }
+      }
     }
     function finish(reason: string, error?: string, remoteReason?: string) {
       if (done) return;
@@ -349,7 +388,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       abort.abort();
       clearTimeout(retry); clearTimeout(limit); clearTimeout(idle); clearInterval(heartbeat);
       if (upstream?.readyState === WebSocket.OPEN) {
-        signal(5, { hangup: { hangup_reason: 'user_end' } });
+        signal(5, { hangup: { hangup_reason: component ? 'client_hangup' : 'user_end' } });
         upstream.close();
         const kill = setTimeout(() => upstream?.terminate(), 1500);
         kill.unref();
@@ -378,18 +417,29 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       res.write(': keepalive\n\n');
     }, 10_000);
     try {
-      const session = await transport.request(key, '/live/s_avatar/realtime', avatarCreateBody({
-        ...config, imageUrl: config.avatarId ? config.imageUrl : mediaUrls.sign(config.imageUrl),
-      }), abort.signal);
+      const imageUrl = config.avatarId ? config.imageUrl : mediaUrls.sign(config.imageUrl);
+      let session;
+      if (component) {
+        const expiry = Math.floor(Date.now() / 1000) + config.maxSeconds + 180;
+        const member = (uid: string) => artcMember(config.rtcAppId!, secrets.avatarRtcKey, id, uid, expiry);
+        const publisher = member('avatar');
+        rtc = member('visitor');
+        session = await transport.request(key, '/live/v1/external-lives', {
+          ...(config.avatarId ? { avatar_id: config.avatarId } : { image_uri: imageUrl }),
+          rtc_info: { provider: 'artc', app_id: config.rtcAppId, channel_id: id, user_id: publisher.userId, token: publisher.token },
+        }, abort.signal);
+      } else {
+        session = await transport.request(key, '/live/s_avatar/realtime', avatarCreateBody({ ...config, imageUrl }), abort.signal);
+        rtc = { token: session.rtc?.token, userId: session.rtc?.user_id };
+      }
       if (done) return;
-      // The documented ID is a string. Refuse lossy numeric identifiers.
-      if (typeof session.live?.id !== 'string' || !session.live.id || typeof session.rtc?.token !== 'string' || !session.rtc.token || typeof session.rtc?.user_id !== 'string' || !session.rtc.user_id) {
+      if (typeof session.live?.id !== 'string' || !session.live.id || typeof rtc.token !== 'string' || !rtc.token || typeof rtc.userId !== 'string' || !rtc.userId) {
         return finish('invalid_session', '通话服务未返回完整的入会凭证。');
       }
       liveId = session.live.id;
-      rtc = { token: session.rtc.token, userId: session.rtc.user_id };
       const query = new URLSearchParams({ live_id: liveId, conn_id: conn });
-      upstream = transport.dial(`wss://api.vidu.cn/live/ws/live/connect?${query}`, key);
+      upstream = transport.dial(component ? 'wss://api.vidu.cn/live/v1/external-lives/' + encodeURIComponent(liveId) + '/stream?conn_id=' + conn
+        : 'wss://api.vidu.cn/live/ws/live/connect?' + query, key);
       const init = () => { if (upstream?.readyState === WebSocket.OPEN && !done) signal(1, { conn_init: { version: 1 } }); };
       upstream.on('open', init);
       upstream.on('pong', () => { pongs = true; });
@@ -414,6 +464,11 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   event('speech');
                   if (config.captions) event('caption', { role: 'user', text });
                 };
+                const transcript = (content: string) => ({ text_msg: { msg_id: randomUUID(), content, timestamp: Date.now() } });
+                if (component) {
+                  interruptPlayback();
+                  signal(9, transcript(greeting ? '访客已接通' : text));
+                }
                 let answer: string | undefined;
                 if (ask) {
                   if (!greeting) recordInput();
@@ -423,6 +478,21 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   catch { throw new Error('Dify Agent 回答失败，请检查应用运行日志。'); }
                   finally { generating = false; touchInput(); }
                   abort.signal.throwIfAborted();
+                }
+                if (component && answer !== undefined) {
+                  generating = true;
+                  clearTimeout(idle);
+                  try {
+                    const audio = await synthesize(secrets.avatarMinimaxKey, config.minimaxModel!, config.minimaxVoice!, answer, abort.signal);
+                    abort.signal.throwIfAborted();
+                    signal(10, transcript(answer));
+                    archive?.line('assistant', answer);
+                    event('reply');
+                    if (config.captions) event('caption', { role: 'assistant', text: answer });
+                    playback = new AbortController();
+                    void playAudio(audio, playback);
+                  } finally { generating = false; touchInput(); }
+                  return;
                 }
                 const payload = answer === undefined
                   ? { text_msg: { msg_id: randomUUID(), content: text, timestamp: Date.now() } }
@@ -496,6 +566,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                     isCancelled: () => done,
                     onPartial(segId: number) {
                       if (done) return;
+                      if (component) interruptPlayback();
                       turn.partial(segId, Date.now());
                       touchInput();
                     },

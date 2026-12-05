@@ -9,8 +9,37 @@ import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import { avatarCreateBody, avatarHangupError, parseAvatarSettings, registerAvatarCall, type AvatarCallSettings } from './avatar-call';
 import { readToolSettings, writeToolSettings } from './tool-settings';
+import { artcMember, synthesizeAvatarVoice } from './avatar-minimax';
 
-test('Agent greeting and two spoken replies share the conversation, TTS text, captions and archive', { timeout: 10000 }, async t => {
+test('ARTC member token matches the published signature vector', () => {
+  const { token } = artcMember('abc', 'abckey', 'abcChannel', 'abcUser', 1699423634);
+  assert.deepEqual(JSON.parse(Buffer.from(token, 'base64').toString()), {
+    appid: 'abc', channelid: 'abcChannel', userid: 'abcUser', nonce: '', timestamp: 1699423634,
+    token: '3c9ee8d9f8734f0b7560ed8022a0590659113955819724fc9345ab8eedf84f31',
+  });
+});
+
+test('MiniMax requests mono 24 kHz PCM and rejects incomplete samples and provider failures', async t => {
+  let audio = 'ff7f0080';
+  let status = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string, request: RequestInit) => {
+    assert.equal(url, 'https://api.minimaxi.com/v1/t2a_v2');
+    assert.equal(new Headers(request.headers).get('authorization'), 'Bearer test-key');
+    assert.deepEqual(JSON.parse(String(request.body)), {
+      model: 'speech-2.8-turbo', text: '你好', stream: false, voice_setting: { voice_id: 'test-voice' },
+      audio_setting: { sample_rate: 24000, channel: 1, format: 'pcm' },
+    });
+    return Response.json({ base_resp: { status_code: status }, data: { audio } });
+  });
+  const speak = () => synthesizeAvatarVoice('test-key', 'speech-2.8-turbo', 'test-voice', '你好', new AbortController().signal);
+  assert.deepEqual(await speak(), Buffer.from([255, 127, 0, 128]));
+  audio = 'ff';
+  await assert.rejects(speak(), /PCM/);
+  status = 1004;
+  await assert.rejects(speak(), /MiniMax 合成失败/);
+});
+
+for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two spoken replies share the conversation, TTS text, captions and archive', { timeout: 10000 }, async t => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'avatar-agent-call-'));
   const app = express();
   app.use(express.json());
@@ -50,8 +79,18 @@ test('Agent greeting and two spoken replies share the conversation, TTS text, ca
   });
   const spoken: string[] = [];
   const delivered = Promise.withResolvers<void>();
-  rtc.on('connection', socket => socket.on('message', raw => {
+  const signals: number[] = [];
+  let frames = 0;
+  rtc.on('connection', socket => socket.on('message', (raw, binary) => {
+    if (binary) {
+      assert.equal(mode, 'minimax');
+      assert.equal((raw as Buffer).length, 4800);
+      frames++;
+      if (spoken.length === 3) delivered.resolve();
+      return;
+    }
     const msg = JSON.parse(raw.toString());
+    signals.push(msg.type);
     assert.notEqual(msg.type, 99);
     if (msg.type === 1) socket.send(JSON.stringify({ type: 2, payload: { conn_init_ack: { success: true } } }));
     if (msg.type === 100) {
@@ -64,15 +103,29 @@ test('Agent greeting and two spoken replies share the conversation, TTS text, ca
   let turns = 0;
   registerAvatarCall(app, (_req, _res, next) => next(), null, {
     request: async (_key, _path, body) => {
-      assert.equal(body.avatar.greeting_disabled, true);
+      if (mode === 'minimax') {
+        assert.equal(_path, '/live/v1/external-lives');
+        const { rtc_info } = body as { rtc_info: { user_id: string; token: string } };
+        assert.equal(rtc_info.user_id, 'avatar');
+        assert.equal(JSON.parse(Buffer.from(rtc_info.token, 'base64').toString()).appid, 'test-rtc');
+        return { live: { id: '123' } };
+      }
+      const legacy = body as ReturnType<typeof avatarCreateBody>;
+      assert.equal(legacy.avatar.greeting_disabled, true);
+      assert.equal(legacy.avatar.persona_enhance, false);
+      assert.equal(legacy.llm, undefined);
       return { live: { id: '123' }, rtc: { token: 'test', user_id: 'test' } };
     },
     dial: () => new WebSocket('ws://127.0.0.1:' + (rtc.address() as { port: number }).port),
-  }, undefined, { ready: async () => {}, transcribe: async () => questions[turns++] });
+  }, undefined, { ready: async () => {}, transcribe: async () => questions[turns++] }, undefined, async (key, model, voice, answer) => {
+    assert.deepEqual([key, model, voice], ['test-tts', 'speech-2.8-turbo', 'voice']);
+    spoken.push(answer);
+    return Buffer.alloc(48000);
+  });
   const settings = base + '/api/admin/assistant/call/settings';
   const defaults = await (await fetch(settings)).json();
   assert.equal((await fetch(settings, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...defaults, enabled: true, apiKey: 'vda_test', persona: '小柴', avatarId: 'test', speechMode: 'agent', voiceProvider: 'doubao', greeting: '欢迎画画的访客' }),
+    body: JSON.stringify({ ...defaults, enabled: true, apiKey: 'vda_test', persona: '', avatarId: 'test', speechMode: mode, rtcAppId: 'test-rtc', rtcAppKey: 'test-key', minimaxVoice: 'voice', minimaxApiKey: 'test-tts', voiceProvider: 'doubao', greeting: '欢迎画画的访客' }),
   })).status, 200);
   const call = base + '/api/assistant/call';
   const response = await fetch(call, { method: 'POST', signal: controller.signal, headers: {
@@ -99,6 +152,13 @@ test('Agent greeting and two spoken replies share the conversation, TTS text, ca
   }
   await delivered.promise;
   await readUntil(replies[2]);
+  if (mode === 'minimax') {
+    assert.ok(frames >= 3);
+    assert.deepEqual(signals.filter(type => [7, 9, 10].includes(type)), [9, 10, 7, 9, 10, 7, 9, 10]);
+    const masked = await (await fetch(settings)).json();
+    assert.equal(masked.minimaxConfigured && masked.rtcConfigured, true);
+    assert.doesNotMatch(JSON.stringify(masked), /test-tts|test-key/);
+  }
   assert.deepEqual(spoken, replies);
   assert.match(queries[0].query, /欢迎画画的访客/);
   assert.deepEqual(queries.slice(1).map(turn => turn.query), questions);

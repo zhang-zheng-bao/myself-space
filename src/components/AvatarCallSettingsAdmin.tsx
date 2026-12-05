@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AvatarCallSettings } from '../../server/avatar-call';
 
-type Config = AvatarCallSettings & { configured: boolean };
+type Config = AvatarCallSettings & { configured: boolean; rtcConfigured: boolean; minimaxConfigured: boolean };
 type VoiceOption = { voice: string; provider: string; shared: boolean };
 type AvatarOption = { id: string; name: string; imageUrl: string; status: string; createdAt: string };
 const route = '/api/admin/assistant/call';
@@ -55,7 +55,7 @@ function DifyAgentSettings() {
       {dirty && saved && <button className={button} type="button" onClick={() => void submit(false)}>保存 Agent</button>}
       <label>单轮文字试答<input className={input} value={query} maxLength={2000} onChange={e => { setQuery(e.target.value); setResult(''); }} /></label>
       <button className={button} type="button" disabled={dirty || !query.trim() || !(agent === 'shiba' ? saved?.shibaConfigured : saved?.customConfigured)} onClick={() => void submit(true)}>发送测试问题</button>
-      <p className="text-xs text-zinc-400">选择下方「Dify Agent 回答」并保存后，数字人会用 Vidu 音色读出这个 Agent 的回答。</p>
+      <p className="text-xs text-zinc-400">此模式由所选 Dify 应用管理人设和知识库。</p>
     </fieldset>
     {(busy || result) && <p role="status" className="whitespace-pre-wrap px-4 pb-4 text-sm">{busy ? '处理中…' : result}</p>}
   </details>;
@@ -65,6 +65,8 @@ export default function AvatarCallSettingsAdmin() {
   const [config, setConfig] = useState<Config | null>(null);
   const [baseline, setBaseline] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [rtcAppKey, setRtcAppKey] = useState('');
+  const [minimaxApiKey, setMinimaxApiKey] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [voices, setVoices] = useState<VoiceOption[]>([]);
@@ -87,14 +89,18 @@ export default function AvatarCallSettingsAdmin() {
     catch (error) { setStatus(error instanceof Error ? error.message : '操作失败，请重试。'); }
     finally { setBusy(false); }
   }
-  const dirty = Boolean(apiKey) || JSON.stringify(config) !== baseline;
+  const dirty = Boolean(apiKey || minimaxApiKey || rtcAppKey) || JSON.stringify(config) !== baseline;
+  const component = config?.speechMode === 'minimax';
+  const agentMode = component || config?.speechMode === 'agent';
+  const nativeMode = (config?.speechMode ?? 'native') === 'native';
+  const provider = config?.model === 'vidu-s1' ? 'qwen_omni' : config?.voiceProvider;
+  const compatibleVoices = voices.filter(voice => voice.provider === provider);
   const group = 'rounded-xl border border-zinc-700 bg-zinc-950/40';
   const title = 'cursor-pointer rounded-xl px-4 py-3 text-sm font-medium';
   const fields = 'grid gap-4 border-t border-zinc-800 p-4 sm:grid-cols-2';
   return <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 text-zinc-100">
     <h2 className="text-lg font-semibold">数字人通话 · 应用配置</h2>
     <p className="mt-2 text-sm leading-6 text-zinc-400">启用后，管理员可在官网的小柴窗口发起通话。设置在下一通生效。</p>
-    <DifyAgentSettings />
     {status && <p role="status" className="adm-note my-4 text-sm leading-6">{status}</p>}
     {!config && !status && <p className="mt-4 text-sm text-zinc-400">正在读取配置…</p>}
     {config && <form className="mt-5" onInvalidCapture={event => {
@@ -102,8 +108,8 @@ export default function AvatarCallSettingsAdmin() {
     }} onSubmit={event => {
       event.preventDefault();
       void perform(async () => {
-        const data = await request('/settings', json('PUT', { ...config, apiKey }));
-        setConfig(data); setBaseline(JSON.stringify(data)); if (apiKey) { setVoices([]); setAvatars([]); } setApiKey(''); setStatus('已保存。');
+        const data = await request('/settings', json('PUT', { ...config, apiKey, minimaxApiKey, rtcAppKey }));
+        setConfig(data); setBaseline(JSON.stringify(data)); if (apiKey) { setVoices([]); setAvatars([]); } setApiKey(''); setRtcAppKey(''); setMinimaxApiKey(''); setStatus('已保存。');
       });
     }}>
       <fieldset disabled={busy} className="space-y-3 disabled:opacity-60">
@@ -111,7 +117,7 @@ export default function AvatarCallSettingsAdmin() {
           <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={config.enabled} onChange={e => update('enabled', e.target.checked)} />启用数字人通话（管理员预览）</label>
           <span className="flex flex-wrap gap-3 text-xs">{([
             ['API Key', config.configured || Boolean(apiKey)],
-            ['人设', Boolean(config.persona.trim())],
+            ...(agentMode ? [] : [['人设', Boolean(config.persona.trim())] as const]),
             ['形象', Boolean(config.avatarId.trim() || config.imageUrl.trim())],
           ] as const).map(([name, ok]) => <span key={name} className={ok ? 'text-emerald-400' : 'text-amber-400'}>{ok ? '已填' : '未填'} {name}</span>)}</span>
         </div>
@@ -119,33 +125,45 @@ export default function AvatarCallSettingsAdmin() {
           <select className={input} value={config.speechMode ?? 'native'} onChange={e => {
             const speechMode = e.target.value as Config['speechMode'];
             const voiceProvider = speechMode === 'agent' ? 'doubao' : 'qwen_omni';
-            setConfig({ ...config, speechMode, ...(speechMode === 'native' ? {} : {
+            setConfig({ ...config, speechMode, ...(speechMode === 'native' || speechMode === 'minimax' ? {} : {
               model: 'vidu-s2', voiceProvider, voice: config.voiceProvider === voiceProvider ? config.voice : '',
             }) });
           }}>
             <option value="native">Vidu 原生通话</option>
             <option value="agent">Dify Agent 回答 · Vidu 豆包音色播报</option>
+            <option value="minimax">Dify Agent 回答 · MiniMax 音色 · VIDU 组件版</option>
             <option value="legacy">旧版独立转写（优先使用后台讯飞）</option>
           </select>
-          <span className="mt-2 block text-xs text-zinc-400">保存后从下一通生效。旧版需要 S2 模型和 Qwen Omni 音色服务。</span>
+          <span className="mt-2 block text-xs text-zinc-400">{component ? '使用后台转写和 MiniMax 音色，由 VIDU 驱动形象，通过阿里云 RTC 传输画面与声音。' : agentMode ? '由 Dify 生成回答，使用 VIDU 账号下的豆包音色。' : nativeMode ? '由 VIDU 接收语音并生成回答。' : '独立转写后交给 VIDU 回答，使用 S2 和 Qwen Omni。'}</span>
         </label>
+        {agentMode && <DifyAgentSettings />}
+        {component && <details open className={group}>
+          <summary className={title}>MiniMax 音色与阿里云 RTC</summary>
+          <div className={fields}>
+            <label>MiniMax API Key<input className={input} type="password" autoComplete="new-password" value={minimaxApiKey} onChange={e => setMinimaxApiKey(e.target.value)} placeholder={config.minimaxConfigured ? '已配置，留空保留' : '填写数字人专用密钥'} /></label>
+            <label>合成模型<select className={input} value={config.minimaxModel} onChange={e => update('minimaxModel', e.target.value)}><option>speech-2.8-turbo</option><option>speech-2.8-hd</option></select></label>
+            <label>MiniMax 音色 ID<input className={input} maxLength={256} value={config.minimaxVoice ?? ''} onChange={e => update('minimaxVoice', e.target.value)} /></label>
+            <label>阿里云 RTC App ID<input className={input} maxLength={128} value={config.rtcAppId ?? ''} onChange={e => update('rtcAppId', e.target.value)} /></label>
+            <label>阿里云 RTC App Key<input className={input} type="password" autoComplete="new-password" value={rtcAppKey} onChange={e => setRtcAppKey(e.target.value)} placeholder={config.rtcConfigured ? '已配置，留空保留' : '填写 RTC 应用密钥'} /></label>
+          </div>
+        </details>}
         <details className={group}>
           <summary className={title}>服务凭证与通话设置 · {config.enabled ? '已启用' : '未启用'}</summary>
           <div className={fields}>
-            <label className="sm:col-span-2 text-sm">API Key · {config.configured ? '已配置' : '未配置'}
+            <label className="sm:col-span-2 text-sm">VIDU API Key · {config.configured ? '已配置' : '未配置'}
               <input type="password" autoComplete="new-password" className={input} value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="留空保留原值" />
             </label>
-            <label className="text-sm">通话模型<select className={input} value={config.model} onChange={e => update('model', e.target.value as Config['model'])}><option value="vidu-s2">S2</option><option value="vidu-s1">S1</option></select></label>
+            {nativeMode && <label className="text-sm">通话模型<select className={input} value={config.model} onChange={e => setConfig({ ...config, model: e.target.value as Config['model'], ...(e.target.value === 'vidu-s1' && config.voiceProvider !== 'qwen_omni' ? { voiceProvider: 'qwen_omni', voice: '' } : {}) })}><option value="vidu-s2">S2</option><option value="vidu-s1">S1</option></select></label>}
             <label className="text-sm">无输入挂断（秒）<input type="number" min={10} max={Math.min(300, config.maxSeconds)} required className={input} value={config.idleSeconds} onChange={e => update('idleSeconds', Number(e.target.value))} /></label>
             <label className="text-sm">单通上限（秒）<input type="number" min={Math.max(30, config.idleSeconds)} max={600} required className={input} value={config.maxSeconds} onChange={e => update('maxSeconds', Number(e.target.value))} /></label>
-            <label className="text-sm">打断方式<select className={input} value={config.interruption} onChange={e => update('interruption', e.target.value as Config['interruption'])}><option value="semantic">开口打断</option><option value="server">过滤附和与背景音</option></select></label>
-            <label className="text-sm">判定停顿（毫秒）<input type="number" min={200} max={1500} required className={input} value={config.silenceMs} onChange={e => update('silenceMs', Number(e.target.value))} /></label>
+            {nativeMode && <label className="text-sm">打断方式<select className={input} value={config.interruption} onChange={e => update('interruption', e.target.value as Config['interruption'])}><option value="semantic">开口打断</option><option value="server">过滤附和与背景音</option></select></label>}
+            {nativeMode && <label className="text-sm">判定停顿（毫秒）<input type="number" min={200} max={1500} required className={input} value={config.silenceMs} onChange={e => update('silenceMs', Number(e.target.value))} /></label>}
           </div>
         </details>
         <details className={group}>
-          <summary className={title}>人设与话术 · {config.persona ? '已填写' : '未填写'}</summary>
+          <summary className={title}>{agentMode ? 'Agent 开场问候' : '人设与话术 · ' + (config.persona ? '已填写' : '未填写')}</summary>
           <div className={fields}>
-            <label className="sm:col-span-2 text-sm">系统提示词<textarea rows={7} maxLength={8000} className={input} value={config.persona} onChange={e => update('persona', e.target.value)} /></label>
+            {!agentMode && <><label className="sm:col-span-2 text-sm">系统提示词<textarea rows={7} maxLength={8000} className={input} value={config.persona} onChange={e => update('persona', e.target.value)} /></label>
             <label className="sm:col-span-2 text-sm">导入原人设 TXT
               <input type="file" className={input} accept=".txt,text/plain" onChange={async e => {
                 const file = e.currentTarget.files?.[0]; e.currentTarget.value = '';
@@ -158,14 +176,14 @@ export default function AvatarCallSettingsAdmin() {
                   setStatus('已导入人设，请保存。');
                 } catch (error) { setStatus(error instanceof Error ? error.message : '无法读取人设文件。'); }
               }} />
-            </label>
-            <label className="text-sm">{config.speechMode === 'agent' ? '开场问候要求（留空时由 Agent 自由生成）' : '开场白'}<textarea rows={2} maxLength={1000} className={input} value={config.greeting} onChange={e => update('greeting', e.target.value)} /></label>
-            <label className="text-sm">表达创意度<input type="number" min={0} max={1.5} step={.05} required className={input} value={config.temperature} onChange={e => update('temperature', Number(e.target.value))} /></label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config.personaEnhance} onChange={e => update('personaEnhance', e.target.checked)} />启用人设扩写</label>
+            </label></>}
+            <label className="text-sm">{agentMode ? '开场问候要求（留空时由 Agent 自由生成）' : '开场白'}<textarea rows={2} maxLength={1000} className={input} value={config.greeting} onChange={e => update('greeting', e.target.value)} /></label>
+            {!agentMode && <><label className="text-sm">表达创意度<input type="number" min={0} max={1.5} step={.05} required className={input} value={config.temperature} onChange={e => update('temperature', Number(e.target.value))} /></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config.personaEnhance} onChange={e => update('personaEnhance', e.target.checked)} />启用人设扩写</label></>}
           </div>
         </details>
         <details className={group}>
-          <summary className={title}>形象与声音 · {config.voice || '默认音色'}</summary>
+          <summary className={title}>{component ? 'VIDU 形象与字幕' : '形象与声音 · ' + (config.voice || '默认音色')}</summary>
           <div className={fields}>
             <div className="sm:col-span-2 flex items-end gap-2">
               <label className="min-w-0 flex-1 text-sm">原云端形象 ID<input maxLength={160} className={input} value={config.avatarId} placeholder="点右侧按钮从账号里选" onChange={e => update('avatarId', e.target.value)} /></label>
@@ -193,28 +211,23 @@ export default function AvatarCallSettingsAdmin() {
               </div>
             </div>}
             <label className="sm:col-span-2 text-sm">形象图片 HTTPS 链接<input type="url" maxLength={2048} className={input} value={config.imageUrl} placeholder="未填形象 ID 时使用" onChange={e => update('imageUrl', e.target.value)} /></label>
-            <div className="flex items-end gap-2">
-              <label className="min-w-0 flex-1 text-sm">音色名<input maxLength={128} className={input} list="assistant-avatar-voices" value={config.voice} onChange={e => {
-              const voice = e.target.value;
-              update('voice', voice);
-              const match = voices.find(item => item.voice === voice);
-              if (match?.provider === 'qwen_omni' || match?.provider === 'doubao') update('voiceProvider', match.provider);
-            }} /></label>
+            {!component && <><div className="flex items-end gap-2">
+              <label className="min-w-0 flex-1 text-sm">VIDU 音色名<input maxLength={128} className={input} list="assistant-avatar-voices" value={config.voice} onChange={e => update('voice', e.target.value)} /></label>
               <button className={`${button} shrink-0`} type="button" disabled={!config.configured} onClick={() => void perform(async () => {
               const data = await request('/voices');
               setVoices(data.voices);
-              const clones = data.voices.filter((voice: VoiceOption) => !voice.shared).length;
-              const shared = data.voices.filter((voice: VoiceOption) => voice.shared).length;
-              setStatus(data.voices.length ? `已读取 ${data.voices.length} 个音色（克隆 ${clones} 个，公共 ${shared} 个），可在音色名中选择。` : '当前账号没有可用音色。');
+              const clones = data.voices.filter((voice: VoiceOption) => voice.provider === provider && !voice.shared).length;
+              const shared = data.voices.filter((voice: VoiceOption) => voice.provider === provider && voice.shared).length;
+              setStatus(clones + shared ? `当前服务可用 ${clones + shared} 个音色（克隆 ${clones} 个，公共 ${shared} 个），可在音色名中选择。` : '当前 VIDU 音色服务没有列出可用音色。');
             })}>读取已有音色</button>
             </div>
-            {config.model === 'vidu-s2' && <label className="text-sm">原音色所属服务<select className={input} value={config.voiceProvider} onChange={e => update('voiceProvider', e.target.value as Config['voiceProvider'])}><option value="qwen_omni">Qwen Omni（默认）</option><option value="doubao">豆包</option></select></label>}
-            <datalist id="assistant-avatar-voices">{voices.map(voice => <option key={voice.voice} value={voice.voice} label={`${voice.shared ? '公共' : '克隆'} · ${voice.provider}`} />)}</datalist>
+            {nativeMode && config.model === 'vidu-s2' && <label className="text-sm">原音色所属服务<select className={input} value={config.voiceProvider} onChange={e => setConfig({ ...config, voiceProvider: e.target.value as Config['voiceProvider'], voice: '' })}><option value="qwen_omni">Qwen Omni（默认）</option><option value="doubao">豆包</option></select></label>}
+            <datalist id="assistant-avatar-voices">{compatibleVoices.map(voice => <option key={voice.voice} value={voice.voice} label={`${voice.shared ? '公共' : '克隆'} · ${voice.provider}`} />)}</datalist></>}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config.captions} onChange={e => update('captions', e.target.checked)} />通话时显示双方字幕</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config.idleAction} onChange={e => update('idleAction', e.target.checked)} />待机时播放自然动作</label>
+            {!component && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config.idleAction} onChange={e => update('idleAction', e.target.checked)} />待机时播放自然动作</label>}
           </div>
         </details>
-        <details className={group}>
+        {!component && <details className={group}>
           <summary className={title}>音色克隆</summary>
           <div className={fields}>
             <p className="sm:col-span-2 text-sm text-zinc-400">使用有授权的参考音频。已有音色可直接选择，无需重复克隆。</p>
@@ -228,7 +241,7 @@ export default function AvatarCallSettingsAdmin() {
               setAudioUrl(''); setVoiceName(''); setTranscript(''); setStatus('音色已克隆并选中，请保存通话设置。');
             })}>克隆音色（可能消耗额度）</button></div>
           </div>
-        </details>
+        </details>}
         {dirty && <div className="flex justify-end"><button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white" type="submit">{busy ? '处理中…' : '保存配置'}</button></div>}
       </fieldset>
     </form>}
