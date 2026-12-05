@@ -108,7 +108,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
   transport = { request: provider, dial },
   mediaUrls = { stripSignature: (url: string) => url, sign: (url: string) => url },
   asr: Pick<typeof voiceAsr, 'ready' | 'transcribe'> = voiceAsr, recognizeRealtime = recognizeContinuousPcmWithIflytek) {
-  const sessions = new Map<string, { signal: AbortSignal; send(text: string): Promise<void>; processing: boolean; input?: PassThrough; startRealtime?: () => void }>();
+  const sessions = new Map<string, { signal: AbortSignal; send(text: string): Promise<void>; processing: boolean; input?: PassThrough; startRealtime?: () => void; observeAudio?: (pcm: Buffer, remotePeak?: string) => void }>();
   app.post(callPath + '/:session/stream', safeOrigin, requireAdmin, raw({ type: 'application/octet-stream', limit: '64kb' }), (req, res) => {
     const session = sessions.get(String(req.params.session));
     const input = session?.input;
@@ -117,6 +117,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     if (input.readableLength + input.writableLength > 96000) return res.status(429).json({error:'实时音频积压，请重新接通。'});
     session.startRealtime?.();
     session.startRealtime = undefined;
+    session.observeAudio?.(req.body, req.get('X-Remote-Audio-Peak'));
     input.write(req.body);
     res.sendStatus(204);
   });
@@ -283,6 +284,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     let limit: ReturnType<typeof setTimeout> | undefined;
     let idle: ReturnType<typeof setTimeout> | undefined;
     let done = false;
+    let logAudioWindow: (() => void) | undefined;
     let pongs = true;
     let rtc: { token: string; userId: string } | undefined;
     function event(type: string, data: unknown = null) {
@@ -298,6 +300,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     function finish(reason: string, error?: string) {
       if (done) return;
       done = true;
+      logAudioWindow?.();
       sessions.delete(id);
       voiceLog('call_end', { session: id, reason });
       abort.abort();
@@ -322,6 +325,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     event('connecting');
     limit = setTimeout(() => finish('setup_timeout', '连接超时，请稍后重试。'), 60_000);
     heartbeat = setInterval(() => {
+      logAudioWindow?.();
       if (res.destroyed) return finish('client_closed');
       if (upstream?.readyState === WebSocket.OPEN) {
         if (!pongs) return finish('connection_lost', '通话服务连接中断。');
@@ -374,6 +378,28 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
             } });
             if (input) {
               const delivered = new Set<number>();
+              let received = 0, forwarded = 0, activeBytes = 0, remotePeak: number | null = null;
+              let previousReceived = 0, previousForwarded = 0, previousFinals = 0, windowStart = Date.now();
+              sessions.get(id)!.observeAudio = (pcm, remote) => {
+                received += pcm.length;
+                for (let start = 0; start < pcm.length; start += 1280) {
+                  const end = Math.min(start + 1280, pcm.length);
+                  let sum = 0;
+                  for (let i = start; i < end; i += 2) sum += pcm.readInt16LE(i) ** 2;
+                  // RMS above -40 dBFS indicates energy, including environmental noise.
+                  if (sum >= (end - start) / 2 * 327.68 ** 2) activeBytes += end - start;
+                }
+                if (remote && /^\d{1,3}$/.test(remote) && Number(remote) <= 100) remotePeak = Math.max(remotePeak ?? 0, Number(remote));
+              };
+              logAudioWindow = () => {
+                const now = Date.now();
+                voiceLog('stream_window', { session: id, windowMs: now - windowStart,
+                  receivedMs: (received - previousReceived) / 32, activeMs: activeBytes / 32,
+                  forwardedMs: (forwarded - previousForwarded) / 32, queuedMs: (received - forwarded) / 32,
+                  finals: delivered.size - previousFinals, remotePeak });
+                windowStart = now; previousReceived = received; previousForwarded = forwarded;
+                previousFinals = delivered.size; activeBytes = 0; remotePeak = null;
+              };
               let pending = Promise.resolve();
               let cancel: (() => void) | undefined;
               abort.signal.addEventListener('abort', () => { input.destroy(); cancel?.(); }, { once: true });
@@ -381,6 +407,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                 voiceLog('stream_started', { session: id });
                 void recognizeRealtime(input, credentials, {
                   registerTask(task) { cancel = task.cancel; },
+                  onProgress(bytes: number) { forwarded = bytes; },
                   isCancelled: () => done,
                   onResult(segments) {
                     for (const { segId, text } of segments) {

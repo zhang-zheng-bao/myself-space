@@ -1,5 +1,6 @@
 import { MIC_CAPTURE_WORKLET_SOURCE } from './mic-capture';
 import { createSpeechDetector } from './speech-detector';
+import { takeStreamBatch } from './stream-batch';
 
 export async function captureVoice(stream: MediaStream, gain: number, signal: AbortSignal,
   callbacks: { stream?(pcm: ArrayBuffer, signal: AbortSignal): Promise<void>; fatal?(text: string): void; level(rms: number): void; status(text: string): void; utterance(pcm: ArrayBuffer, signal: AbortSignal): Promise<void>; error(text: string): void }) {
@@ -16,7 +17,7 @@ export async function captureVoice(stream: MediaStream, gain: number, signal: Ab
     running = true;
     try {
       while (queue.length && !stopped) {
-        const pcm = queue.shift()!;
+        const pcm = callbacks.stream ? takeStreamBatch(queue) : queue.shift()!;
         const current = generation;
         try { await (callbacks.stream || callbacks.utterance)(pcm, AbortSignal.any([signal, current.signal, AbortSignal.timeout(callbacks.stream ? 5000 : 30_000)])); }
         catch (error) { if (!stopped && !current.signal.aborted) (callbacks.stream ? callbacks.fatal : callbacks.error)?.(error instanceof Error ? error.message : '语音上传失败。'); }

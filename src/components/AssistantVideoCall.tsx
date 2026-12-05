@@ -373,6 +373,16 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
               setup = (async () => {
                 engine = sdk.getInstance();
                 rtc.current = engine;
+                let remotePeak: number | undefined;
+                if (data.realtime) {
+                  engine.on('audioVolume', (levels: { userId: string; volume: number }[]) => {
+                    if (signal.aborted || !Array.isArray(levels)) return;
+                    for (const level of levels) {
+                      if (level.userId && Number.isFinite(level.volume)) remotePeak = Math.max(remotePeak ?? 0, level.volume);
+                    }
+                  });
+                  engine.enableAudioVolumeIndication(200);
+                }
                 engine.on('occurError', (error: unknown) => {
                   if (signal.aborted) return;
                   const code = typeof error === 'number' ? error : (error as { code?: unknown })?.code;
@@ -403,8 +413,11 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                 setRealtime(!!data.realtime);
                 capture.current = await captureVoice(callStream, selectedMicrophoneGain, signal, {
                   stream: data.realtime ? async (pcm, signal) => {
+                    const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+                    if (remotePeak !== undefined) headers['X-Remote-Audio-Peak'] = String(Math.round(remotePeak));
+                    remotePeak = undefined;
                     const result = await fetch('/api/assistant/call/' + encodeURIComponent(data.sessionId) + '/stream', {
-                      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm, signal,
+                      method: 'POST', headers, body: pcm, signal,
                     });
                     if (!result.ok) throw new Error('实时音频上传失败（HTTP ' + result.status + '），请重新接通。');
                   } : undefined,
