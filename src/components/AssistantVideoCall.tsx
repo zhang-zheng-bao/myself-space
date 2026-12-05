@@ -318,6 +318,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     let callStream: MediaStream | undefined;
     let recognitionTimeout: number | undefined;
     let voicedSamples = 0;
+    let uploadHealthy = false;
     const element = video.current;
     const clearMediaTimeout = () => window.clearTimeout(mediaTimeout);
     element?.addEventListener('playing', clearMediaTimeout);
@@ -413,10 +414,10 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                   // AliRTC uses an empty userId for the actual local capture.
                   const local = levels.find(level => level.userId === '');
                   setMicLevel(Number.isFinite(local?.volume) ? Math.max(0, Math.min(100, local!.volume)) : 0);
-                  if ((local?.volume ?? 0) >= 2 && ++voicedSamples >= 15 && recognitionTimeout === undefined) {
+                  if (uploadHealthy && (local?.volume ?? 0) >= 2 && ++voicedSamples >= 15 && recognitionTimeout === undefined) {
                     setSpeechStatus('检测到声音，等待云端识别…');
                     recognitionTimeout = window.setTimeout(() => {
-                      if (!signal.aborted && !mutedRef.current) setSpeechStatus('声音已上传，但云端尚未返回识别结果，请检查后台语音服务配置。');
+                      if (!signal.aborted && !mutedRef.current && uploadHealthy) setSpeechStatus('音频数据正在发送，但尚未识别出文字。请确认所选麦克风，并尝试调整麦克风增益。');
                     }, 15_000);
                   }
                 });
@@ -443,6 +444,17 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                   phaseRef.current = 'connected';
                   setPhase('connected');
                   setSpeechStatus(previous => previous === '已识别到你说的话' ? previous : '声音正在上传，请说话，等待识别反馈');
+                }, 15_000, {
+                  isPaused: () => mutedRef.current,
+                  onHealth: healthy => {
+                    uploadHealthy = healthy;
+                    window.clearTimeout(recognitionTimeout);
+                    recognitionTimeout = undefined;
+                    voicedSamples = 0;
+                    setSpeechStatus(healthy
+                      ? '音频数据正在发送，请说话，等待识别反馈'
+                      : '麦克风声音上传已中断，请检查网络，或挂断后重新接通。');
+                  },
                 });
                 engine.on('rtcLocalAudioStats', reportUpload);
                 engine.enableAudioVolumeIndication(200);
