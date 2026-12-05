@@ -116,6 +116,7 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
     const msg = JSON.parse(raw.toString());
     signals.push(msg.type);
     if (msg.type === 9) actionInputs.push(msg.payload.text_msg.content);
+    if (msg.type === 101) actionInputs.push(msg.payload.text_action.content);
     assert.notEqual(msg.type, 99);
     if (msg.type === 1) socket.send(JSON.stringify({ type: 2, payload: { conn_init_ack: { success: true } } }));
     if (msg.type === 100) {
@@ -192,13 +193,18 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
     assert.equal(masked.minimaxConfigured && masked.rtcConfigured, true);
     assert.doesNotMatch(JSON.stringify(masked), /test-tts|test-key/);
   }
+  if (mode === 'agent') {
+    assert.deepEqual(actionInputs, ['摘眼镜']);
+    assert.deepEqual(signals.filter(type => type === 100 || type === 101), [100, 101, 100, 100]);
+  }
   assert.deepEqual(spoken, replies);
   assert.match(queries[0].query, /欢迎画画的访客/);
   for (const [index, turn] of queries.slice(1).entries()) {
     if (mode === 'minimax') {
       assert.match(turn.query, /已同步发送给画面做动作匹配/);
       assert.ok(turn.query.endsWith('访客原话：' + questions[index]));
-    } else assert.equal(turn.query, questions[index]);
+    } else if (index === 0) assert.ok(turn.query.endsWith('访客原话：' + questions[index]));
+    else assert.equal(turn.query, questions[index]);
   }
   assert.deepEqual(queries.map(turn => turn.conversation_id), ['', 'same-chat', 'same-chat']);
   assert.equal(new Set(queries.map(turn => turn.user)).size, 1);

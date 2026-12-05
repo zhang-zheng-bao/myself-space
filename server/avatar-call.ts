@@ -81,6 +81,14 @@ export function avatarCreateBody(config: AvatarCallSettings) {
   };
 }
 
+// Only explicit requests go to the realtime action channel. A visitor may also
+// describe their own movements or ask a question about the same gesture.
+function requestedAvatarAction(text: string) {
+  const request = text.trim().replace(/^[，。！？、\s]+|[，。！？、?!\s]+$/gu, '');
+  const match = request.match(/^(?:麻烦|请问|请)?(?:你)?(?:可不可以|能不能|可以|能|帮我|给我)?(?:再)?(把眼镜(?:摘|戴)(?:下来|掉|上去|上)?|摘(?:一下|下)?眼镜|戴(?:一下|上)?眼镜|站(?:起来|起身)|坐下(?:来)?|挥(?:一挥|挥|一下)?手|招(?:招|一下)?手|点(?:点|一下)?头|摇(?:摇|一下)?头|转(?:个|一下)?身|比(?:个)?心|笑(?:一笑|一下))(?:一下|吧|吗|嘛|呀|啊|好吗|好不好)?$/u);
+  return match?.[1];
+}
+
 class ServiceError extends Error {}
 const hangupMessages: Record<string, string> = {
   timeout: '数字人等待语音超时，通话已结束。',
@@ -436,6 +444,11 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
         if (done) return;
         let message: any;
         try { message = JSON.parse(raw.toString()); } catch { return; }
+        if (message?.type === 104 && message.payload?.msg?.source === 'text_action') {
+          const result = message.payload.msg;
+          voiceLog('vidu_action_result', { session: id, msgId: result.msg_id, success: result.success === true, code: result.code });
+          return;
+        }
         const ack = message?.payload?.conn_init_ack;
         if (message?.type === 2 && ack && !readyAt) {
           clearTimeout(retry);
@@ -458,12 +471,18 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   interruptPlayback();
                   signal(9, transcript(greeting ? '微笑着向镜头轻轻挥手打招呼' : text));
                 }
+                const action = config.speechMode === 'agent' && !greeting ? requestedAvatarAction(text) : undefined;
+                if (action) {
+                  const msgId = randomUUID();
+                  signal(101, { text_action: { msg_id: msgId, content: action } });
+                  voiceLog('vidu_action_sent', { session: id, msgId });
+                }
                 let answer: string | undefined;
                 if (ask) {
                   if (!greeting) recordInput();
                   generating = true;
                   clearTimeout(idle);
-                  const query = component && !greeting
+                  const query = (component || action) && !greeting
                     ? '视频通话中，以下访客原话已同步发送给画面做动作匹配。若访客请你做动作，用第一人称简短接话，例如“摘眼镜”可以答“好呀，我来摘。”你看不到执行结果。若访客在提问或描述自己的动作，直接回应原意。只输出自然口语，通常一两句即可。\n访客原话：' + text
                     : text;
                   const started = Date.now();
