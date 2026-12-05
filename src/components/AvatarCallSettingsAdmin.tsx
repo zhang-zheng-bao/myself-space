@@ -15,6 +15,54 @@ async function request(path: string, init?: RequestInit) {
 }
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+function MiniMaxVoicePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  type Catalog = { configured: boolean; models: { id: string; name: string; type: string }[] };
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    async function read(sync: boolean): Promise<Catalog> {
+      const response = await fetch('/api/admin/tools/wanchuang/voices' + (sync ? '/refresh' : ''), {
+        method: sync ? 'POST' : 'GET', signal: controller.signal,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || '读取音色失败');
+      return data;
+    }
+    async function load() {
+      setLoading(true);
+      setError('');
+      try {
+        let result = await read(refresh > 0);
+        if (!refresh && result.configured && !result.models.length) result = await read(true);
+        if (!controller.signal.aborted) setCatalog(result);
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '读取音色失败');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [refresh]);
+  const voices = catalog?.models ?? [];
+  const types: Record<string, string> = { system: '系统', clone: '克隆', generated: '设计' };
+  return <div>
+    <label>MiniMax 音色<select className={input} value={value} onChange={e => onChange(e.target.value)}>
+      <option value="">请选择音色</option>
+      {value && !voices.some(voice => voice.id === value) && <option value={value}>{value}</option>}
+      {voices.map(voice => <option key={voice.id} value={voice.id}>{voice.name || voice.id}{types[voice.type] && ' · ' + types[voice.type]}</option>)}
+    </select></label>
+    <button className={button + ' mt-2'} type="button" disabled={loading} onClick={() => setRefresh(count => count + 1)}>{loading ? '正在读取音色…' : '刷新账号音色'}</button>
+    <p role="status" className="text-xs text-zinc-400">{error || (!loading && !voices.length && (catalog?.configured ? '账号音色列表为空。' : '请在「语音生成」配置共享密钥以读取账号音色。'))}</p>
+    <details className="mt-2 text-xs text-zinc-400"><summary className="cursor-pointer">查看或手动填写音色 ID</summary>
+      <label>音色 ID<input className={input} maxLength={256} value={value} onChange={e => onChange(e.target.value)} /></label>
+    </details>
+  </div>;
+}
+
 function DifyAgentSettings() {
   type Agent = 'shiba' | 'custom';
   type State = { agent: Agent; shibaConfigured: boolean; customConfigured: boolean };
@@ -141,7 +189,7 @@ export default function AvatarCallSettingsAdmin() {
           <div className={fields}>
             <p className="sm:col-span-2 text-sm">{config.minimaxConfigured ? 'MiniMax 密钥已配置' : '请在应用管理的「语音生成」中配置 MiniMax API Key'}</p>
             <label>合成模型<select className={input} value={config.minimaxModel} onChange={e => update('minimaxModel', e.target.value)}><option>speech-2.8-turbo</option><option>speech-2.8-hd</option></select></label>
-            <label>MiniMax 音色 ID<input className={input} maxLength={256} value={config.minimaxVoice ?? ''} onChange={e => update('minimaxVoice', e.target.value)} /></label>
+            <MiniMaxVoicePicker value={config.minimaxVoice ?? ''} onChange={id => update('minimaxVoice', id)} />
           </div>
         </details>}
         {component && <details open className={group}>
