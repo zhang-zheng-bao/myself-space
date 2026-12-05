@@ -1,35 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler, Express, RequestHandler } from 'express';
 import { readToolSettings, writeToolSettings } from './tool-settings';
-
-async function* eventLines(body: ReadableStream<Uint8Array>) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let pending = '';
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      pending += decoder.decode(value, { stream: !done });
-      const parts = pending.split('\n');
-      pending = parts.pop() ?? '';
-      yield* parts;
-      if (done) {
-        if (pending) yield pending;
-        return;
-      }
-    }
-  } finally {
-    void reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-}
+import { eventLines } from './avatar-event-lines';
 
 export function avatarAgent(stored: ReturnType<typeof readToolSettings>, user: string) {
   const custom = stored.avatarDifyAgent === 'custom';
   const key = custom ? stored.secrets.avatarDifyKey : process.env.DIFY_API_KEY?.trim();
   if (!key) return null;
   let conversationId = '';
-  return async (query: string, signal: AbortSignal) => {
+  return async (query: string, signal: AbortSignal, onSentence?: (text: string) => void) => {
     const base = (process.env.DIFY_API_BASE || 'https://api.dify.ai/v1').replace(/\/$/, '');
     const response = await fetch(base + '/chat-messages', {
       method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
@@ -39,13 +18,28 @@ export function avatarAgent(stored: ReturnType<typeof readToolSettings>, user: s
     if (!response.ok || !response.body) throw new Error(`Dify 请求失败（HTTP ${response.status}），请检查应用密钥和应用类型。`);
     let nextId = conversationId;
     let answer = '';
+    let emitted = '';
+    function flush(final: boolean) {
+      const visible = answer.replace(/\\?<think\s*>[\s\S]*?(?:\\?<\/think\s*>|$)/gi, '').trimStart();
+      if (!onSentence) return visible.trimEnd();
+      if (!visible.startsWith(emitted)) throw new Error('Dify 替换了已经开始播报的文字。');
+      const pending = visible.slice(emitted.length);
+      const sentences = pending.match(/[\s\S]*?(?:[。！？!?\n]+|\.(?=\s))/gu) ?? [];
+      for (const sentence of sentences) {
+        emitted += sentence;
+        if (sentence.trim()) onSentence(sentence.trim());
+      }
+      const tail = visible.slice(emitted.length).trim();
+      if (final && tail) onSentence(tail);
+      return visible.trimEnd();
+    }
     for await (const line of eventLines(response.body)) {
       if (!line.startsWith('data:')) continue;
       const event = JSON.parse(line.slice(5));
       if (typeof event.conversation_id === 'string') nextId = event.conversation_id;
       if (event.event === 'error') break;
       if (event.event === 'message_end') {
-        const spokenAnswer = answer.replace(/\\?<think\s*>[\s\S]*?(?:\\?<\/think\s*>|$)/gi, '').trim();
+        const spokenAnswer = flush(true);
         if (!spokenAnswer) break;
         conversationId = nextId;
         return spokenAnswer;
@@ -53,6 +47,7 @@ export function avatarAgent(stored: ReturnType<typeof readToolSettings>, user: s
       if (typeof event.answer !== 'string') continue;
       if (event.event === 'message_replace') answer = event.answer;
       if (event.event === 'message' || event.event === 'agent_message') answer += event.answer;
+      if (onSentence) flush(false);
     }
     throw new Error('Dify 没有返回完整回答，请检查应用运行日志。');
   };

@@ -1,4 +1,4 @@
-const TURN_SILENCE_MS = 2200;
+const TURN_SILENCE_MS = 2000;
 
 // The audio clock is milliseconds of 16 kHz mono PCM since the call started.
 export class AvatarSpeechTurn {

@@ -26,17 +26,33 @@ test('MiniMax requests mono 24 kHz PCM and rejects incomplete samples and provid
     assert.equal(url, 'https://api.minimaxi.com/v1/t2a_v2');
     assert.equal(new Headers(request.headers).get('authorization'), 'Bearer test-key');
     assert.deepEqual(JSON.parse(String(request.body)), {
-      model: 'speech-2.8-turbo', text: '你好', stream: false, voice_setting: { voice_id: 'test-voice' },
+      model: 'speech-2.8-turbo', text: '你好', stream: true, stream_options: { exclude_aggregated_audio: true }, voice_setting: { voice_id: 'test-voice' },
       audio_setting: { sample_rate: 24000, channel: 1, format: 'pcm' },
     });
-    return Response.json({ base_resp: { status_code: status }, data: { audio } });
+    return new Response('data: ' + JSON.stringify({ base_resp: { status_code: status }, data: { audio, status: 1 } })
+      + '\n\ndata: {"data":{"status":2}}\n\n');
   });
-  const speak = () => synthesizeAvatarVoice('test-key', 'speech-2.8-turbo', 'test-voice', '你好', new AbortController().signal);
+  const speak = async () => Buffer.concat(await Array.fromAsync(synthesizeAvatarVoice('test-key', 'speech-2.8-turbo', 'test-voice', '你好', new AbortController().signal)));
   assert.deepEqual(await speak(), Buffer.from([255, 127, 0, 128]));
   audio = 'ff';
   await assert.rejects(speak(), /PCM/);
   status = 1004;
   await assert.rejects(speak(), /MiniMax 合成失败/);
+});
+
+test('MiniMax delivers the first samples before completion and rejects truncated streams', async t => {
+  const bytes = new TextEncoder();
+  let feed!: ReadableStreamDefaultController<Uint8Array>;
+  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
+    start(controller) { feed = controller; controller.enqueue(bytes.encode('data: {"data":{"audio":"01')); }
+  })));
+  const stream = synthesizeAvatarVoice('key', 'model', 'voice', '测试', new AbortController().signal);
+  const first = stream.next();
+  await new Promise(resolve => setImmediate(resolve));
+  feed.enqueue(bytes.encode('00","status":1}}\r\n\r\n'));
+  assert.deepEqual((await first).value, Buffer.from([1, 0]));
+  feed.close();
+  await assert.rejects(stream.next(), /未完整结束/);
 });
 
 for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two spoken replies share the conversation, TTS text, captions and archive', { timeout: 10000 }, async t => {
@@ -45,7 +61,8 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
   app.use(express.json());
   const queries: { query: string; user: string; conversation_id: string }[] = [];
   const replies = ['你好，欢迎来找小柴！', '我推荐画一只柴犬。', '可以先画耳朵。'];
-  app.post('/chat-messages', (req, res) => {
+  const greetingFrame = Promise.withResolvers<void>();
+  app.post('/chat-messages', async (req, res) => {
     queries.push(req.body);
     const answer = replies[queries.length - 1];
     const prefixes = ['<think>准备问候</think>', String.raw`\<think> \<!--dify-deepseek-reasoning-->（访客回应了问候。） \</think>`, '<think>第一段</think><think>第二段</think>'];
@@ -55,7 +72,12 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
       { event: 'agent_message', answer: prefix.slice(4) + answer },
       { event: 'message_end' },
     ];
-    res.type('text/event-stream').end(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''));
+    res.type('text/event-stream');
+    for (const event of events) {
+      if (mode === 'minimax' && queries.length === 1 && event.event === 'message_end') await greetingFrame.promise;
+      res.write('data: ' + JSON.stringify(event) + '\n\n');
+    }
+    res.end();
   });
   const rtc = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await once(rtc, 'listening');
@@ -87,6 +109,7 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
       assert.equal(mode, 'minimax');
       assert.equal((raw as Buffer).length, 4800);
       frames++;
+      greetingFrame.resolve();
       if (spoken.length === 3) delivered.resolve();
       return;
     }
@@ -101,7 +124,7 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
       if (spoken.length === 3) delivered.resolve();
     }
   }));
-  const questions = ['请站起来', '不用站了，我们聊聊画画吧'];
+  const questions = ['请摘眼镜', '我摘了眼镜，我们聊聊画画吧'];
   let turns = 0;
   registerAvatarCall(app, (_req, _res, next) => next(), null, {
     request: async (_key, _path, body) => {
@@ -121,10 +144,10 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
       return { live: { id: '123' }, rtc: { token: 'test', user_id: 'test' } };
     },
     dial: () => new WebSocket('ws://127.0.0.1:' + (rtc.address() as { port: number }).port),
-  }, undefined, { ready: async () => {}, transcribe: async () => questions[turns++] }, undefined, async (key, model, voice, answer) => {
+  }, undefined, { ready: async () => {}, transcribe: async () => questions[turns++] }, undefined, async function* (key, model, voice, answer) {
     assert.deepEqual([key, model, voice], ['test-tts', 'speech-2.8-turbo', 'voice']);
     spoken.push(answer);
-    return Buffer.alloc(48000);
+    yield Buffer.alloc(48000);
   });
   const settings = base + '/api/admin/assistant/call/settings';
   const existing = readToolSettings();
@@ -171,7 +194,12 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
   }
   assert.deepEqual(spoken, replies);
   assert.match(queries[0].query, /欢迎画画的访客/);
-  assert.deepEqual(queries.slice(1).map(turn => turn.query), questions);
+  for (const [index, turn] of queries.slice(1).entries()) {
+    if (mode === 'minimax') {
+      assert.match(turn.query, /已同步发送给画面做动作匹配/);
+      assert.ok(turn.query.endsWith('访客原话：' + questions[index]));
+    } else assert.equal(turn.query, questions[index]);
+  }
   assert.deepEqual(queries.map(turn => turn.conversation_id), ['', 'same-chat', 'same-chat']);
   assert.equal(new Set(queries.map(turn => turn.user)).size, 1);
   const transcript = [replies[0], questions[0], replies[1], questions[1], replies[2]];

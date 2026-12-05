@@ -364,21 +364,6 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       signal(7, {});
       touchInput();
     }
-    async function playAudio(audio: Buffer, control: AbortController) {
-      const playing = AbortSignal.any([abort.signal, control.signal]);
-      try {
-        for (let offset = 0; offset < audio.length; offset += 4800) {
-          playing.throwIfAborted();
-          const frame = audio.subarray(offset, offset + 4800);
-          await new Promise<void>((resolve, reject) => upstream!.send(frame, error => error ? reject(error) : resolve()));
-          await delay(frame.length / 48, undefined, { signal: playing });
-        }
-      } catch {
-        if (!playing.aborted) finish('audio_send_failed', '组件音频发送失败。');
-      } finally {
-        if (playback === control) { playback = undefined; touchInput(); }
-      }
-    }
     function finish(reason: string, error?: string, remoteReason?: string) {
       if (done) return;
       done = true;
@@ -428,7 +413,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
         session = await transport.request(key, '/live/v1/external-lives', {
           ...(config.avatarId ? { avatar_id: config.avatarId } : { image_uri: imageUrl }),
           action: { enabled: true },
-          persona: '面向镜头自然交流。倾听时神情专注，说话时表情与语气一致，手势适度。访客明确请求动作时配合，普通聊天时避免反复挥手。',
+          persona: '面向镜头自然交流。倾听时目光专注，自然眨眼，偶尔轻轻点头。说话时表情跟随语意变化：问候时略带笑意，疑惑时轻抬眉，安慰时目光柔和。表情之间平缓过渡，停顿时自然放松。访客明确请求动作时配合，普通聊天时手势适度。',
           rtc_info: { provider: 'artc', app_id: config.rtcAppId, channel_id: id, user_id: publisher.userId, token: publisher.token },
         }, abort.signal);
       } else {
@@ -477,25 +462,85 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   if (!greeting) recordInput();
                   generating = true;
                   clearTimeout(idle);
-                  try { answer = await ask(text, abort.signal); }
+                  const query = component && !greeting
+                    ? '视频通话中，以下访客原话已同步发送给画面做动作匹配。若访客请你做动作，用第一人称简短接话，例如“摘眼镜”可以答“好呀，我来摘。”你看不到执行结果。若访客在提问或描述自己的动作，直接回应原意。只输出自然口语，通常一两句即可。\n访客原话：' + text
+                    : text;
+                  const started = Date.now();
+                  if (component) {
+                    const control = new AbortController();
+                    playback = control;
+                    const playing = AbortSignal.any([abort.signal, control.signal]);
+                    let queued = Promise.resolve();
+                    let sent = false;
+                    let firstSentence = true;
+                    let spoken = '';
+                    let recorded = false;
+                    let releaseFirstFrame!: () => void;
+                    const firstFrame = new Promise<void>(resolve => { releaseFirstFrame = resolve; });
+                    const recordAnswer = (content: string) => {
+                      if (recorded || !content) return;
+                      recorded = true;
+                      archive?.line('assistant', content);
+                      if (config.captions) event('caption', { role: 'assistant', text: content });
+                    };
+                    const enqueue = (sentence: string) => {
+                      if (firstSentence) {
+                        firstSentence = false;
+                        voiceLog('dify_first_sentence', { session: id, greeting, elapsedMs: Date.now() - started });
+                      }
+                      queued = queued.then(async () => {
+                        playing.throwIfAborted();
+                        let announced = false;
+                        for await (const audio of synthesize(minimaxKeyFrom(stored), config.minimaxModel!, config.minimaxVoice!, sentence, playing)) {
+                          for (let offset = 0; offset < audio.length; offset += 4800) {
+                            playing.throwIfAborted();
+                            if (!announced) {
+                              signal(10, transcript(sentence));
+                              announced = true;
+                              spoken += sentence;
+                            }
+                            const frame = audio.subarray(offset, offset + 4800);
+                            await new Promise<void>((resolve, reject) => upstream!.send(frame, error => error ? reject(error) : resolve()));
+                            playing.throwIfAborted();
+                            if (!sent) {
+                              sent = true;
+                              voiceLog('vidu_first_pcm_sent', { session: id, greeting, elapsedMs: Date.now() - started });
+                              event('reply');
+                              releaseFirstFrame();
+                            }
+                            await delay(frame.length / 48, undefined, { signal: playing });
+                          }
+                        }
+                      }).catch(() => {
+                        if (!playing.aborted) finish('audio_send_failed', 'MiniMax 合成或组件音频发送失败，请检查服务日志。');
+                        releaseFirstFrame();
+                      });
+                    };
+                    try {
+                      answer = await ask(query, playing, enqueue);
+                      voiceLog('dify_answer_ready', { session: id, greeting, elapsedMs: Date.now() - started });
+                      await firstFrame;
+                      if (!playing.aborted) recordAnswer(answer);
+                    } catch {
+                      if (!playing.aborted) {
+                        interruptPlayback();
+                        throw new Error('Dify Agent 回答失败，请检查应用运行日志。');
+                      }
+                    } finally {
+                      if (!done && playing.aborted) recordAnswer(spoken);
+                      generating = false;
+                      void queued.finally(() => { if (playback === control) { playback = undefined; touchInput(); } });
+                      touchInput();
+                    }
+                    return;
+                  }
+                  try {
+                    answer = await ask(query, abort.signal);
+                    voiceLog('dify_answer_ready', { session: id, greeting, elapsedMs: Date.now() - started });
+                  }
                   catch { throw new Error('Dify Agent 回答失败，请检查应用运行日志。'); }
                   finally { generating = false; touchInput(); }
                   abort.signal.throwIfAborted();
-                }
-                if (component && answer !== undefined) {
-                  generating = true;
-                  clearTimeout(idle);
-                  try {
-                    const audio = await synthesize(minimaxKeyFrom(stored), config.minimaxModel!, config.minimaxVoice!, answer, abort.signal);
-                    abort.signal.throwIfAborted();
-                    signal(10, transcript(answer));
-                    archive?.line('assistant', answer);
-                    event('reply');
-                    if (config.captions) event('caption', { role: 'assistant', text: answer });
-                    playback = new AbortController();
-                    void playAudio(audio, playback);
-                  } finally { generating = false; touchInput(); }
-                  return;
                 }
                 const payload = answer === undefined
                   ? { text_msg: { msg_id: randomUUID(), content: text, timestamp: Date.now() } }

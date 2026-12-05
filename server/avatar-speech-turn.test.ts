@@ -28,8 +28,8 @@ test('network stall does not advance silence and a stale partial eventually expi
   turn.final(0, '听到了', 1000);
   turn.partial(1, 1050);
   assert.equal(turn.take(1080, 8000), undefined);
-  assert.equal(turn.take(3090, 8200), undefined);
-  assert.equal(turn.take(3100, 8300), '听到了');
+  assert.equal(turn.take(2899, 8200), undefined);
+  assert.equal(turn.take(2900, 8300), '听到了');
   assert.equal(turn.take(3200, 8400), undefined);
 });
 
@@ -38,7 +38,7 @@ test('a thinking pause after a time or comma keeps the continuation in the same 
     const turn = new AvatarSpeechTurn();
     turn.observeVoice(1000);
     turn.final(0, first, 1200);
-    assert.equal(turn.take(3199, 3199), undefined);
+    assert.equal(turn.take(2999, 2999), undefined);
     turn.observeVoice(5400);
     turn.final(1, '我们在门口见。', 5600);
     assert.equal(turn.take(7600, 7600), first + '我们在门口见。');
@@ -50,7 +50,7 @@ test('a time given as the entire answer is eventually submitted once', () => {
   turn.observeVoice(1000);
   turn.final(0, '下午三', 1100);
   turn.final(1, '点半。', 1300);
-  assert.equal(turn.take(3199, 5000), undefined);
-  assert.equal(turn.take(3200, 5100), '下午三点半。');
+  assert.equal(turn.take(2999, 5000), undefined);
+  assert.equal(turn.take(3000, 5100), '下午三点半。');
   assert.equal(turn.take(3300, 5200), undefined);
 });
