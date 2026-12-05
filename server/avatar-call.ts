@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { raw, type Express, type RequestHandler } from 'express';
 import { voiceAsr } from './voice-asr';
 import { voiceLog } from './voice-log';
+import { SmartTurnEndpoint } from './smart-turn-endpoint';
 import { AvatarSpeechTurn } from './avatar-speech-turn';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { WebSocket } from 'ws';
@@ -597,20 +598,24 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   previousFinals = finals; activeBytes = 0; remotePeak = null;
                 };
                 let pending = Promise.resolve();
+                const endpoint = new SmartTurnEndpoint(turn, raw => {
+                  const text = cleanUserTranscript(raw);
+                  if (!/[\p{L}\p{N}]/u.test(text) || isStandaloneHum(text)) return;
+                  voiceLog('realtime_turn', { session: id, textLength: text.length });
+                  pending = pending.then(async () => { await sessions.get(id)?.send(text); })
+                    .catch(error => finish('text_send_failed', error instanceof Error ? error.message : '发送失败，请重新接通。'));
+                }, fields => voiceLog('smart_turn', { session: id, ...fields }));
+                abort.signal.addEventListener('abort', () => endpoint.close(), { once: true });
                 let cancel: (() => void) | undefined;
                 abort.signal.addEventListener('abort', () => { input.destroy(); cancel?.(); }, { once: true });
                 sessions.get(id)!.startRealtime = () => {
                   voiceLog('stream_started', { session: id });
                   void recognizeRealtime(input, credentials, {
                     registerTask(task) { cancel = task.cancel; },
-                    onProgress(bytes: number) {
+                    onProgress(bytes: number, frame?: Buffer) {
                       forwarded = bytes;
                       if (done) return;
-                      const text = cleanUserTranscript(turn.take(bytes / 32, Date.now()) || '');
-                      if (!/[\p{L}\p{N}]/u.test(text) || isStandaloneHum(text)) return;
-                      voiceLog('realtime_turn', { session: id, textLength: text.length });
-                      pending = pending.then(async () => { await sessions.get(id)?.send(text); })
-                        .catch(error => finish('text_send_failed', error instanceof Error ? error.message : '发送失败，请重新接通。'));
+                      endpoint.progress(bytes, frame);
                     },
                     isCancelled: () => done,
                     onPartial(segId: number) {
@@ -628,6 +633,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                         // and loudspeaker echo can keep PCM energy high throughout a call.
                         if (Number.isFinite(end)) turn.observeVoice(Math.min(forwarded / 32, end * 1000));
                       }
+                      endpoint.evaluate();
                       touchInput();
                     },
                   }).then(() => { if (!done) finish('asr_closed', '实时转写连接已结束，请重新接通。'); })

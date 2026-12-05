@@ -125,14 +125,14 @@ function recognizeContinuousPcmWithIflytek(pcmStream, credentials, options = {})
             carry = carry.subarray(1280);
             socket.send(frame);
             sent += frame.length;
-            options.onProgress?.(sent);
+            options.onProgress?.(sent, frame);
           }
         }
         if (carry.length) {
           if (settled) return;
           socket.send(carry);
           sent += carry.length;
-          options.onProgress?.(sent);
+          options.onProgress?.(sent, carry);
           await sleep(40);
         }
         socket.send(JSON.stringify(sessionId ? { end: true, sessionId } : { end: true }));
