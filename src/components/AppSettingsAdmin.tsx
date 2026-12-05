@@ -30,7 +30,7 @@ export default function AppSettingsAdmin() {
     </div>;
   }
   return <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 text-zinc-100">
-    <div className="flex items-center justify-between gap-4"><h2 className="text-lg font-semibold">应用配置</h2><span className="text-xs text-zinc-400">{applications.length} 个应用</span></div>
+    <div className="flex items-center justify-between gap-4"><h2 className="text-lg font-semibold">应用管理</h2><span className="text-xs text-zinc-400">{applications.length} 个应用</span></div>
     <p className="mt-2 text-sm leading-6 text-zinc-400">选择应用，管理它的服务凭证和运行参数。每个应用的配置独立维护。</p>
     <div className="mt-6 grid gap-3 sm:grid-cols-2">
       {applications.map(app => <button key={app.id} type="button" onClick={() => setSelectedId(app.id)} className="flex min-h-28 items-center gap-3 rounded-xl border border-zinc-700 bg-zinc-950 p-4 text-left transition-colors hover:border-emerald-700 focus-visible:outline-emerald-400">

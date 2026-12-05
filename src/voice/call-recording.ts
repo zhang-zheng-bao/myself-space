@@ -22,6 +22,15 @@ export function recordCall(video: HTMLVideoElement) {
   const stream = canvas.captureStream(15);
   const audio = new AudioContext();
   const mix = audio.createMediaStreamDestination();
+  const microphoneGain = audio.createGain();
+  microphoneGain.gain.value = 2;
+  const limiter = audio.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 16;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.12;
+  microphoneGain.connect(limiter).connect(mix);
   stream.addTrack(mix.stream.getAudioTracks()[0]);
   const releaseMedia = () => {
     stream.getTracks().forEach(track => track.stop());
@@ -92,7 +101,7 @@ export function recordCall(video: HTMLVideoElement) {
       sources.delete(key);
       if (!track) return;
       const source = audio.createMediaStreamSource(new MediaStream([track]));
-      source.connect(mix); sources.set(key, source);
+      source.connect(key === 'microphone' ? microphoneGain : mix); sources.set(key, source);
       if (key === 'remote') hasRemote = true;
     },
     async stop() {

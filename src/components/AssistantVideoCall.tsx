@@ -127,6 +127,8 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
   const video = useRef<HTMLVideoElement>(null);
   const active = useRef<AbortController | null>(null);
   const rtc = useRef<Rtc | null>(null);
+  const capture = useRef<Awaited<ReturnType<typeof import('../voice/recorder').captureVoice>> | null>(null);
+  const [manualSend, setManualSend] = useState(false);
   const microphoneTrack = useRef<MediaStreamTrack | undefined>(undefined);
   const mounted = useRef(false);
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'connected'>('idle');
@@ -205,6 +207,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     const gain = Number(value);
     if (!microphoneGains.includes(gain as MicrophoneGain)) return;
     saveMicrophoneGain(gain as MicrophoneGain);
+    if (capture.current) { capture.current.gain(gain); return; }
     const engine = rtc.current;
     if (phaseRef.current !== 'connected' || !engine) return;
     try { await engine.setRecordingVolume(gain); }
@@ -423,62 +426,115 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                     void element.play().catch(() => {});
                   } else if (next === 1) setHasPicture(false);
                 });
-                engine.on('audioVolume', (levels: { userId: string; volume: number }[]) => {
-                  if (signal.aborted || phaseRef.current !== 'connected' || mutedRef.current) return;
-                  // AliRTC uses an empty userId for the actual local capture.
-                  const local = levels.find(level => level.userId === '');
-                  setMicLevel(Number.isFinite(local?.volume) ? Math.max(0, Math.min(100, local!.volume)) : 0);
-                  if (uploadHealthy && (local?.volume ?? 0) >= 2 && ++voicedSamples >= 15 && recognitionTimeout === undefined) {
-                    setSpeechStatus('检测到声音，等待云端识别…');
-                    recognitionTimeout = window.setTimeout(() => {
-                      if (!signal.aborted && !mutedRef.current && uploadHealthy) setSpeechStatus('音频数据正在发送，但尚未识别出文字。请确认所选麦克风，并尝试调整麦克风增益。');
-                    }, 15_000);
-                  }
-                });
                 engine.on('bye', () => { if (!signal.aborted) fail('音视频连接已断开。'); });
                 await engine.setChannelProfile('communication');
                 signal.throwIfAborted();
                 // AliRTC 7.1.9 has no setDefaultPublish* methods; publish flags set before join become the defaults.
                 await engine.publishLocalVideoStream(false);
                 signal.throwIfAborted();
-                // Apply the input device before join automatically captures/publishes.
-                // AliRTC looks the id up as a plain string; an { exact } object makes it fall back to the first microphone.
-                await engine.setAudioConstraints({
-                  ...(selectedMicrophoneId ? { deviceId: selectedMicrophoneId } : {}),
-                  echoCancellation: true,
-                  noiseSuppression: true,
-                  autoGainControl: true,
-                });
-                signal.throwIfAborted();
-                const track = callStream?.getAudioTracks()[0];
-                if (!track || track.readyState !== 'live') throw new Error('麦克风音轨已失效，请重新发起通话。');
-                await engine.switchMicrophone(track.getSettings().deviceId || selectedMicrophoneId || 'default', track);
-                signal.throwIfAborted();
-                const reportUpload = watchAudioUpload(signal, fail, () => {
-                  phaseRef.current = 'connected';
-                  setPhase('connected');
-                  setSpeechStatus(previous => previous === '已识别到你说的话' ? previous : '声音正在上传，请说话，等待识别反馈');
-                }, 15_000, {
-                  isPaused: () => mutedRef.current,
-                  onHealth: healthy => {
-                    uploadHealthy = healthy;
-                    window.clearTimeout(recognitionTimeout);
-                    recognitionTimeout = undefined;
-                    voicedSamples = 0;
-                    setSpeechStatus(healthy
-                      ? '音频数据正在发送，请说话，等待识别反馈'
-                      : '麦克风声音上传已中断，请检查网络，或挂断后重新接通。');
-                  },
-                });
-                engine.on('rtcLocalAudioStats', reportUpload);
-                engine.enableAudioVolumeIndication(200);
+                let remotePeak: number | undefined;
+                if (data.realtime) {
+                  engine.on('audioVolume', (levels: { userId: string; volume: number }[]) => {
+                    if (signal.aborted || !Array.isArray(levels)) return;
+                    for (const level of levels) {
+                      if (level.userId && Number.isFinite(level.volume)) remotePeak = Math.max(remotePeak ?? 0, level.volume);
+                    }
+                  });
+                  engine.enableAudioVolumeIndication(200);
+                }
+                const legacy = data.speechMode === 'legacy';
+                if (legacy) {
+                  await engine.publishLocalAudioStream(false);
+                  signal.throwIfAborted();
+                } else {
+                  engine.on('audioVolume', (levels: { userId: string; volume: number }[]) => {
+                    if (signal.aborted || phaseRef.current !== 'connected' || mutedRef.current) return;
+                    // AliRTC uses an empty userId for the actual local capture.
+                    const local = levels.find(level => level.userId === '');
+                    setMicLevel(Number.isFinite(local?.volume) ? Math.max(0, Math.min(100, local!.volume)) : 0);
+                    if (uploadHealthy && (local?.volume ?? 0) >= 2 && ++voicedSamples >= 15 && recognitionTimeout === undefined) {
+                      setSpeechStatus('检测到声音，等待云端识别…');
+                      recognitionTimeout = window.setTimeout(() => {
+                        if (!signal.aborted && !mutedRef.current && uploadHealthy) setSpeechStatus('音频数据正在发送，但尚未识别出文字。请确认所选麦克风，并尝试调整麦克风增益。');
+                      }, 15_000);
+                    }
+                  });
+                  // Apply the input device before join automatically captures/publishes.
+                  // AliRTC looks the id up as a plain string; an { exact } object makes it fall back to the first microphone.
+                  await engine.setAudioConstraints({
+                    ...(selectedMicrophoneId ? { deviceId: selectedMicrophoneId } : {}),
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true,
+                  });
+                  signal.throwIfAborted();
+                  const track = callStream?.getAudioTracks()[0];
+                  if (!track || track.readyState !== 'live') throw new Error('麦克风音轨已失效，请重新发起通话。');
+                  await engine.switchMicrophone(track.getSettings().deviceId || selectedMicrophoneId || 'default', track);
+                  signal.throwIfAborted();
+                  const reportUpload = watchAudioUpload(signal, fail, () => {
+                    phaseRef.current = 'connected';
+                    setPhase('connected');
+                    setSpeechStatus(previous => previous === '已识别到你说的话' ? previous : '声音正在上传，请说话，等待识别反馈');
+                  }, 15_000, {
+                    isPaused: () => mutedRef.current,
+                    onHealth: healthy => {
+                      uploadHealthy = healthy;
+                      window.clearTimeout(recognitionTimeout);
+                      recognitionTimeout = undefined;
+                      voicedSamples = 0;
+                      setSpeechStatus(healthy
+                        ? '音频数据正在发送，请说话，等待识别反馈'
+                        : '麦克风声音上传已中断，请检查网络，或挂断后重新接通。');
+                    },
+                  });
+                  engine.on('rtcLocalAudioStats', reportUpload);
+                  engine.enableAudioVolumeIndication(200);
+                }
                 engine.setDefaultSubscribeAllRemoteAudioStreams(true);
                 engine.setDefaultSubscribeAllRemoteVideoStreams(true);
                 await engine.joinChannel(data.token, data.userId);
                 signal.throwIfAborted();
-                await engine.publishLocalAudioStream(true);
-                try { await engine.setRecordingVolume(selectedMicrophoneGain); }
-                catch { if (!signal.aborted) setMessage('调整麦克风增益失败，请重试。'); }
+                if (legacy) {
+                  await engine.publishLocalAudioStream(false);
+                  if (!callStream || !data.sessionId) throw new Error('语音采集会话未就绪。');
+                  setManualSend(!data.realtime);
+                  const { captureVoice } = await import('../voice/recorder');
+                  signal.throwIfAborted();
+                  capture.current = await captureVoice(callStream, selectedMicrophoneGain, signal, {
+                    stream: data.realtime ? async (pcm, signal) => {
+                      const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+                      if (remotePeak !== undefined) headers['X-Remote-Audio-Peak'] = String(Math.round(remotePeak));
+                      remotePeak = undefined;
+                      const result = await fetch('/api/assistant/call/' + encodeURIComponent(data.sessionId) + '/stream', {
+                        method: 'POST', headers, body: pcm, signal,
+                      });
+                      if (!result.ok) throw new Error('实时音频上传失败（HTTP ' + result.status + '），请重新接通。');
+                    } : undefined,
+                    fatal: fail,
+                    level: rms => setMicLevel(Math.min(100, rms * 100)),
+                    status: setSpeechStatus,
+                    error: text => setSpeechStatus(text),
+                    utterance: async (pcm, utteranceSignal) => {
+                      setSpeechStatus('正在上传并识别这一句…');
+                      const result = await fetch('/api/assistant/call/' + encodeURIComponent(data.sessionId) + '/audio', {
+                        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm, signal: utteranceSignal,
+                      });
+                      if (result.status === 204) {
+                        setSpeechStatus('可以说话了，停顿后自动识别');
+                        return;
+                      }
+                      const body = await result.json().catch(() => null);
+                      if (!result.ok) throw new Error(body?.error || '语音识别请求失败（HTTP ' + result.status + '）。');
+                    },
+                  });
+                  signal.throwIfAborted();
+                  phaseRef.current = 'connected'; setPhase('connected'); setSpeechStatus('麦克风已就绪，请说话');
+                } else {
+                  await engine.publishLocalAudioStream(true);
+                  try { await engine.setRecordingVolume(selectedMicrophoneGain); }
+                  catch { if (!signal.aborted) setMessage('调整麦克风增益失败，请重试。'); }
+                }
               })().catch(error => { if (!signal.aborted) fail(error instanceof Error ? error.message : '无法加入音视频通话。'); });
             }
           }
@@ -494,6 +550,8 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
       callStream?.getTracks().forEach(track => track.stop());
       window.clearTimeout(mediaTimeout);
       window.clearTimeout(recognitionTimeout);
+      capture.current?.dispose(); capture.current = null;
+      setManualSend(false);
       microphoneTrack.current = undefined;
       element?.removeEventListener('playing', clearMediaTimeout);
       // Destroy the SDK instance even if joinChannel did not settle.
@@ -515,7 +573,8 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     if (!engine || audioControlBusy) return;
     setAudioControlBusy(true);
     try {
-      await engine.publishLocalAudioStream(muted);
+      if (capture.current) capture.current.mute(!muted);
+      else await engine.publishLocalAudioStream(muted);
       if (rtc.current === engine && microphoneTrack.current) microphoneTrack.current.enabled = muted;
       if (rtc.current === engine) {
         mutedRef.current = !muted;
@@ -589,6 +648,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         {phase === 'connected' && <button type="button" onClick={() => void toggleMute()} disabled={audioControlBusy} aria-pressed={muted}>
           {muted ? <MicOff size={16} /> : <Mic size={16} />}{muted ? '取消静音' : '静音'}
         </button>}
+        {phase === 'connected' && !muted && manualSend && <button type="button" onClick={() => capture.current?.flush()}>发送当前语音</button>}
         {phase === 'idle'
           ? <button type="button" data-primary disabled={availability !== 'ready'} onClick={() => void connect()}><Phone size={16} />开始通话</button>
         : <button type="button" data-danger onClick={() => {

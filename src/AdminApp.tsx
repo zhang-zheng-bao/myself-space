@@ -3530,7 +3530,7 @@ export default function AdminApp() {
       { key: "profile", label: "站点资料", icon: UserRound },
       { key: "tracking", label: "站点检测", icon: Activity },
       { key: "modules", label: "模块管理", icon: LayoutList },
-      { key: "toolSettings", label: "应用配置", icon: LayoutGrid },
+      { key: "toolSettings", label: "应用管理", icon: LayoutGrid },
       { key: "resume", label: "个人简历", icon: FileText },
       { key: "experiences", label: "我的经历", icon: Briefcase },
       { key: "works", label: "作品媒体", icon: LayoutGrid },

@@ -11,7 +11,9 @@
     "setup:wanchuang": "node scripts/install-wanchuang-runtime.mjs",
     "check:wanchuang": "node scripts/install-wanchuang-runtime.mjs --check",
     "clean": "rm -rf dist server uploads",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "prebuild": "node scripts/prepare-voice-vad.mjs",
+    "predev": "node scripts/prepare-voice-vad.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

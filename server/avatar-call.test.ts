@@ -101,6 +101,18 @@ test(`video session acknowledges speech, captions=${showCaptions}, and hangs up 
     assert.equal((await fetch(url + '/api/assistant/call', { method: 'POST' })).status, 401);
     const initial = await (await fetch(url + settings, { headers: admin })).json();
     assert.equal(initial.captions, true);
+    assert.equal(initial.speechMode, 'native');
+    const changeMode = (changes: object) => fetch(url + settings, {
+      method: 'PUT', headers: admin, body: JSON.stringify({ ...initial, ...changes }),
+    });
+    assert.equal((await changeMode({ speechMode: 'unknown' })).status, 400);
+    const switched = await changeMode({ speechMode: 'legacy' });
+    assert.equal(switched.status, 200);
+    assert.equal((await switched.json()).enabled, false);
+    const persisted = await (await fetch(url + settings, { headers: admin })).json();
+    assert.equal(persisted.speechMode, 'legacy');
+    assert.equal((await changeMode({ speechMode: 'legacy', model: 'vidu-s1' })).status, 400);
+
     const update = await fetch(url + settings, { method: 'PUT', headers: admin, body: JSON.stringify({
       ...initial, captions: true, apiKey: 'vda_test_only', enabled: true, persona: '测试角色提示词', avatarId: 'existing-avatar', voice: 'original_voice',
       }) });

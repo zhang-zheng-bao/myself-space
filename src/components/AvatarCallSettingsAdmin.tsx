@@ -68,6 +68,13 @@ export default function AvatarCallSettingsAdmin() {
             ['形象', Boolean(config.avatarId.trim() || config.imageUrl.trim())],
           ] as const).map(([name, ok]) => <span key={name} className={ok ? 'text-emerald-400' : 'text-amber-400'}>{ok ? '已填' : '未填'} {name}</span>)}</span>
         </div>
+        <label className={`${group} block px-4 py-3 text-sm font-medium`}>通话语音版本
+          <select className={input} value={config.speechMode ?? 'native'} onChange={e => update('speechMode', e.target.value as Config['speechMode'])}>
+            <option value="native">Vidu 原生通话</option>
+            <option value="legacy">旧版独立转写（优先使用后台讯飞）</option>
+          </select>
+          <span className="mt-2 block text-xs text-zinc-400">保存后从下一通生效。旧版需要 S2 模型和 Qwen Omni 音色服务。</span>
+        </label>
         <details className={group}>
           <summary className={title}>服务凭证与通话设置 · {config.enabled ? '已启用' : '未启用'}</summary>
           <div className={fields}>
