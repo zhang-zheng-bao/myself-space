@@ -79,7 +79,13 @@ function recognizeContinuousPcmWithIflytek(pcmStream, credentials, options = {})
       try {
         const result = typeof payload.data === 'string' ? JSON.parse(payload.data) : payload.data;
         const st = result.cn?.st;
-        if (!st?.rt || String(st.type) !== '0') { if (result.ls === true && sentEnd) succeed(); return; }
+        if (!st?.rt || String(st.type) !== '0') {
+          if (String(st?.type) === '1' && st.rt?.some(item => item.ws?.some(word => word.cw?.[0]?.w))) {
+            options.onPartial?.(Number(result.seg_id || 0));
+          }
+          if (result.ls === true && sentEnd) succeed();
+          return;
+        }
         const text = st.rt.flatMap((item) => item.ws || [])
           .map((item) => item.cw?.[0]?.w || '')
           .join('').trim();

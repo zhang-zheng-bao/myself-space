@@ -15,6 +15,52 @@ async function request(path: string, init?: RequestInit) {
 }
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+function DifyAgentSettings() {
+  type Agent = 'shiba' | 'custom';
+  type State = { agent: Agent; shibaConfigured: boolean; customConfigured: boolean };
+  const [saved, setSaved] = useState<State | null>(null);
+  const [agent, setAgent] = useState<Agent>('shiba');
+  const [key, setKey] = useState('');
+  const [query, setQuery] = useState('');
+  const [result, setResult] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    request('/dify', { signal: controller.signal }).then(data => {
+      setSaved(data); setAgent(data.agent);
+    }).catch(() => { if (!controller.signal.aborted) setResult('读取 Agent 设置失败，请刷新重试。'); });
+    return () => controller.abort();
+  }, []);
+  const dirty = saved?.agent !== agent || Boolean(key.trim());
+  async function submit(test: boolean) {
+    setBusy(true); setResult('');
+    try {
+      if (test) setResult((await request('/dify/test', json('POST', { query }))).answer);
+      else {
+        setSaved(await request('/dify', json('PUT', { agent, apiKey: key.trim() })));
+        setKey(''); setResult('Agent 设置已保存。');
+      }
+    } catch (error) { setResult(error instanceof Error ? error.message : '操作失败。'); }
+    finally { setBusy(false); }
+  }
+  return <details className="mt-4 rounded-xl border border-zinc-700">
+    <summary className="cursor-pointer px-4 py-3 text-sm font-medium">通话使用的 Dify Agent{saved && ' · ' + (saved.agent === 'shiba' ? '小柴' : '自定义应用')}</summary>
+    <fieldset disabled={!saved || busy} className="grid gap-3 p-4 text-sm">
+      <label>选择 Agent<select className={input} value={agent} onChange={e => { setAgent(e.target.value as Agent); setKey(''); setResult(''); }}>
+        <option value="shiba">小柴（默认）</option><option value="custom">自定义 Dify 应用</option>
+      </select></label>
+      {agent === 'custom' ? <label>同一 Dify 服务上的应用 API Key<input className={input} type="password" autoComplete="new-password" maxLength={300} value={key}
+        onChange={e => setKey(e.target.value)} placeholder={saved?.customConfigured ? '已配置，留空保留' : '填写应用 API Key'} /></label>
+        : <p>复用小柴的服务端密钥{saved && (saved.shibaConfigured ? '（已配置）' : '（未配置）')}。</p>}
+      {dirty && saved && <button className={button} type="button" onClick={() => void submit(false)}>保存 Agent</button>}
+      <label>单轮文字试答<input className={input} value={query} maxLength={2000} onChange={e => { setQuery(e.target.value); setResult(''); }} /></label>
+      <button className={button} type="button" disabled={dirty || !query.trim() || !(agent === 'shiba' ? saved?.shibaConfigured : saved?.customConfigured)} onClick={() => void submit(true)}>发送测试问题</button>
+      <p className="text-xs text-zinc-400">选择下方「Dify Agent 回答」并保存后，数字人会用 Vidu 音色读出这个 Agent 的回答。</p>
+    </fieldset>
+    {(busy || result) && <p role="status" className="whitespace-pre-wrap px-4 pb-4 text-sm">{busy ? '处理中…' : result}</p>}
+  </details>;
+}
+
 export default function AvatarCallSettingsAdmin() {
   const [config, setConfig] = useState<Config | null>(null);
   const [baseline, setBaseline] = useState('');
@@ -48,6 +94,7 @@ export default function AvatarCallSettingsAdmin() {
   return <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 text-zinc-100">
     <h2 className="text-lg font-semibold">数字人通话 · 应用配置</h2>
     <p className="mt-2 text-sm leading-6 text-zinc-400">启用后，管理员可在官网的小柴窗口发起通话。设置在下一通生效。</p>
+    <DifyAgentSettings />
     {status && <p role="status" className="adm-note my-4 text-sm leading-6">{status}</p>}
     {!config && !status && <p className="mt-4 text-sm text-zinc-400">正在读取配置…</p>}
     {config && <form className="mt-5" onInvalidCapture={event => {
@@ -69,8 +116,15 @@ export default function AvatarCallSettingsAdmin() {
           ] as const).map(([name, ok]) => <span key={name} className={ok ? 'text-emerald-400' : 'text-amber-400'}>{ok ? '已填' : '未填'} {name}</span>)}</span>
         </div>
         <label className={`${group} block px-4 py-3 text-sm font-medium`}>通话语音版本
-          <select className={input} value={config.speechMode ?? 'native'} onChange={e => update('speechMode', e.target.value as Config['speechMode'])}>
+          <select className={input} value={config.speechMode ?? 'native'} onChange={e => {
+            const speechMode = e.target.value as Config['speechMode'];
+            const voiceProvider = speechMode === 'agent' ? 'doubao' : 'qwen_omni';
+            setConfig({ ...config, speechMode, ...(speechMode === 'native' ? {} : {
+              model: 'vidu-s2', voiceProvider, voice: config.voiceProvider === voiceProvider ? config.voice : '',
+            }) });
+          }}>
             <option value="native">Vidu 原生通话</option>
+            <option value="agent">Dify Agent 回答 · Vidu 豆包音色播报</option>
             <option value="legacy">旧版独立转写（优先使用后台讯飞）</option>
           </select>
           <span className="mt-2 block text-xs text-zinc-400">保存后从下一通生效。旧版需要 S2 模型和 Qwen Omni 音色服务。</span>
@@ -105,7 +159,7 @@ export default function AvatarCallSettingsAdmin() {
                 } catch (error) { setStatus(error instanceof Error ? error.message : '无法读取人设文件。'); }
               }} />
             </label>
-            <label className="text-sm">开场白<textarea rows={2} maxLength={1000} className={input} value={config.greeting} onChange={e => update('greeting', e.target.value)} /></label>
+            <label className="text-sm">{config.speechMode === 'agent' ? '开场问候要求（留空时由 Agent 自由生成）' : '开场白'}<textarea rows={2} maxLength={1000} className={input} value={config.greeting} onChange={e => update('greeting', e.target.value)} /></label>
             <label className="text-sm">表达创意度<input type="number" min={0} max={1.5} step={.05} required className={input} value={config.temperature} onChange={e => update('temperature', Number(e.target.value))} /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config.personaEnhance} onChange={e => update('personaEnhance', e.target.checked)} />启用人设扩写</label>
           </div>

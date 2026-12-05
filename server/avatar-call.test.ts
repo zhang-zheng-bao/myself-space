@@ -10,6 +10,101 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { avatarCreateBody, avatarHangupError, parseAvatarSettings, registerAvatarCall, type AvatarCallSettings } from './avatar-call';
 import { readToolSettings, writeToolSettings } from './tool-settings';
 
+test('Agent greeting and two spoken replies share the conversation, TTS text, captions and archive', { timeout: 10000 }, async t => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'avatar-agent-call-'));
+  const app = express();
+  app.use(express.json());
+  const queries: { query: string; user: string; conversation_id: string }[] = [];
+  const replies = ['你好，欢迎来找小柴！', '我推荐画一只柴犬。', '可以先画耳朵。'];
+  app.post('/chat-messages', (req, res) => {
+    queries.push(req.body);
+    const answer = replies[queries.length - 1];
+    const events = [{ event: 'agent_message', answer, conversation_id: 'same-chat' }, { event: 'message_end' }];
+    res.type('text/event-stream').end(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''));
+  });
+  const rtc = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await once(rtc, 'listening');
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
+  const env = { TOOL_SETTINGS_FILE: path.join(folder, 'settings.enc'), TOOL_SETTINGS_SECRET: 'x'.repeat(32), DIFY_API_BASE: base, DIFY_API_KEY: 'test-shiba' };
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+  }
+  const controller = new AbortController();
+  t.after(() => {
+    controller.abort();
+    server.closeAllConnections();
+    server.close();
+    for (const socket of rtc.clients) socket.terminate();
+    rtc.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const spoken: string[] = [];
+  const delivered = Promise.withResolvers<void>();
+  rtc.on('connection', socket => socket.on('message', raw => {
+    const msg = JSON.parse(raw.toString());
+    assert.notEqual(msg.type, 99);
+    if (msg.type === 1) socket.send(JSON.stringify({ type: 2, payload: { conn_init_ack: { success: true } } }));
+    if (msg.type === 100) {
+      spoken.push(msg.payload.text_tts.content);
+      socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: 'provider echo' } } }));
+      if (spoken.length === 3) delivered.resolve();
+    }
+  }));
+  const questions = ['我画什么好？', '从哪里开始？'];
+  let turns = 0;
+  registerAvatarCall(app, (_req, _res, next) => next(), null, {
+    request: async (_key, _path, body) => {
+      assert.equal(body.avatar.greeting_disabled, true);
+      return { live: { id: '123' }, rtc: { token: 'test', user_id: 'test' } };
+    },
+    dial: () => new WebSocket('ws://127.0.0.1:' + (rtc.address() as { port: number }).port),
+  }, undefined, { ready: async () => {}, transcribe: async () => questions[turns++] });
+  const settings = base + '/api/admin/assistant/call/settings';
+  const defaults = await (await fetch(settings)).json();
+  assert.equal((await fetch(settings, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...defaults, enabled: true, apiKey: 'vda_test', persona: '小柴', avatarId: 'test', speechMode: 'agent', voiceProvider: 'doubao', greeting: '欢迎画画的访客' }),
+  })).status, 200);
+  const call = base + '/api/assistant/call';
+  const response = await fetch(call, { method: 'POST', signal: controller.signal, headers: {
+    'X-Voice-Capture': VOICE_CAPTURE_VERSION, 'X-Call-Visitor': 'visitor-agent', 'X-Call-Mime': 'video/webm',
+  } });
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let stream = '';
+  async function readUntil(fragment: string) {
+    while (!stream.includes(fragment)) {
+      const next = await reader.read();
+      assert.equal(next.done, false);
+      stream += next.value;
+    }
+  }
+  await readUntil('"replySource":"dify"');
+  const events = () => stream.split('\n\n').filter(part => part.startsWith('data: ')).map(part => JSON.parse(part.slice(6)));
+  const session = events().find(event => event.type === 'ready').data.sessionId;
+  const route = call + '/' + session;
+  const greetings = await Promise.all([1, 2].map(() => fetch(route + '/greeting', { method: 'POST' })));
+  assert.deepEqual(greetings.map(res => res.status), [204, 204]);
+  for (const _ of questions) {
+    const res = await fetch(route + '/audio', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: Buffer.alloc(4096) });
+    assert.equal(res.status, 200);
+  }
+  await delivered.promise;
+  await readUntil(replies[2]);
+  assert.deepEqual(spoken, replies);
+  assert.match(queries[0].query, /欢迎画画的访客/);
+  assert.deepEqual(queries.slice(1).map(turn => turn.query), questions);
+  assert.deepEqual(queries.map(turn => turn.conversation_id), ['', 'same-chat', 'same-chat']);
+  assert.equal(new Set(queries.map(turn => turn.user)).size, 1);
+  const transcript = [replies[0], questions[0], replies[1], questions[1], replies[2]];
+  assert.deepEqual(events().filter(event => event.type === 'caption').map(event => event.data.text), transcript);
+  const [record] = await (await fetch(base + '/api/admin/analytics/visitors/visitor-agent/calls')).json();
+  assert.deepEqual(record.lines.map((line: { text: string }) => line.text), transcript);
+  await reader.cancel();
+});
+
 test('recognition acknowledgements remain enabled when captions are hidden', () => {
   const validSettings: AvatarCallSettings = {
     enabled: false, model: 'vidu-s2', persona: 'test', greeting: '', avatarId: 'avatar', imageUrl: '',

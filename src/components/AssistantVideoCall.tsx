@@ -7,6 +7,7 @@ import { VOICE_CAPTURE_VERSION } from '../voice/protocol';
 import { watchAudioUpload } from './avatar-audio-health';
 
 type Rtc = {
+  resumeRemoteAudioStream(userId: string): void;
   getAudioTrack(userId: string): MediaStreamTrack | undefined | Promise<MediaStreamTrack | undefined>;
   on(name: string, handler: (...args: any[]) => void): void;
   setChannelProfile(profile: string): void | Promise<void>;
@@ -128,6 +129,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
   const active = useRef<AbortController | null>(null);
   const rtc = useRef<Rtc | null>(null);
   const capture = useRef<Awaited<ReturnType<typeof import('../voice/recorder').captureVoice>> | null>(null);
+  const [blockedAudioUser, setBlockedAudioUser] = useState('');
   const [manualSend, setManualSend] = useState(false);
   const microphoneTrack = useRef<MediaStreamTrack | undefined>(undefined);
   const mounted = useRef(false);
@@ -410,6 +412,9 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                   const code = typeof error === 'number' ? error : (error as { code?: unknown })?.code;
                   fail(`音视频服务发生错误${typeof code === 'number' ? `（${code}）` : ''}，请检查网络及麦克风后重试。`);
                 });
+                engine.on('remoteAudioAutoPlayFail', (userId: string) => {
+                  if (!signal.aborted) setBlockedAudioUser(userId);
+                });
                 let audioRevision = 0;
                 engine.on('audioSubscribeStateChanged', (userId: string, _previous: number, next: number) => {
                   const revision = ++audioRevision;
@@ -472,29 +477,19 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                   if (!track || track.readyState !== 'live') throw new Error('麦克风音轨已失效，请重新发起通话。');
                   await engine.switchMicrophone(track.getSettings().deviceId || selectedMicrophoneId || 'default', track);
                   signal.throwIfAborted();
-                  const reportUpload = watchAudioUpload(signal, fail, () => {
-                    phaseRef.current = 'connected';
-                    setPhase('connected');
-                    setSpeechStatus(previous => previous === '已识别到你说的话' ? previous : '声音正在上传，请说话，等待识别反馈');
-                  }, 15_000, {
-                    isPaused: () => mutedRef.current,
-                    onHealth: healthy => {
-                      uploadHealthy = healthy;
-                      window.clearTimeout(recognitionTimeout);
-                      recognitionTimeout = undefined;
-                      voicedSamples = 0;
-                      setSpeechStatus(healthy
-                        ? '音频数据正在发送，请说话，等待识别反馈'
-                        : '麦克风声音上传已中断，请检查网络，或挂断后重新接通。');
-                    },
-                  });
-                  engine.on('rtcLocalAudioStats', reportUpload);
                   engine.enableAudioVolumeIndication(200);
                 }
                 engine.setDefaultSubscribeAllRemoteAudioStreams(true);
                 engine.setDefaultSubscribeAllRemoteVideoStreams(true);
                 await engine.joinChannel(data.token, data.userId);
                 signal.throwIfAborted();
+                if (data.replySource === 'dify') {
+                  void fetch('/api/assistant/call/' + encodeURIComponent(data.sessionId) + '/greeting', {
+                    method: 'POST', signal,
+                  }).then(result => {
+                    if (!result.ok) throw new Error('Agent 开场问候生成或发送失败。');
+                  }).catch(() => { if (!signal.aborted) fail('Agent 开场问候生成或发送失败。'); });
+                }
                 if (legacy) {
                   await engine.publishLocalAudioStream(false);
                   if (!callStream || !data.sessionId) throw new Error('语音采集会话未就绪。');
@@ -502,6 +497,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                   const { captureVoice } = await import('../voice/recorder');
                   signal.throwIfAborted();
                   capture.current = await captureVoice(callStream, selectedMicrophoneGain, signal, {
+                    utteranceTimeoutMs: data.replySource === 'dify' ? 210_000 : undefined,
                     stream: data.realtime ? async (pcm, signal) => {
                       const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
                       if (remotePeak !== undefined) headers['X-Remote-Audio-Peak'] = String(Math.round(remotePeak));
@@ -531,6 +527,35 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                   signal.throwIfAborted();
                   phaseRef.current = 'connected'; setPhase('connected'); setSpeechStatus('麦克风已就绪，请说话');
                 } else {
+                  const liveInput = (track?: MediaStreamTrack) => track?.kind === 'audio' && track.readyState === 'live' && track.enabled;
+                  let input = await engine.getAudioTrack('');
+                  signal.throwIfAborted();
+                  if (!liveInput(input)) {
+                    const track = callStream?.getAudioTracks()[0];
+                    if (!track || !liveInput(track)) throw new Error('麦克风已断开，请重新选择设备。');
+                    await engine.switchMicrophone(track.getSettings().deviceId || selectedMicrophoneId || 'default', track);
+                    signal.throwIfAborted();
+                    input = await engine.getAudioTrack('');
+                    signal.throwIfAborted();
+                    if (!liveInput(input)) throw new Error('通话未接入麦克风音轨，请重新接通。');
+                  }
+                  const reportUpload = watchAudioUpload(signal, fail, () => {
+                    phaseRef.current = 'connected';
+                    setPhase('connected');
+                    setSpeechStatus(previous => previous === '已识别到你说的话' ? previous : '声音正在上传，请说话，等待识别反馈');
+                  }, 15_000, {
+                    isPaused: () => mutedRef.current,
+                    onHealth: healthy => {
+                      uploadHealthy = healthy;
+                      window.clearTimeout(recognitionTimeout);
+                      recognitionTimeout = undefined;
+                      voicedSamples = 0;
+                      setSpeechStatus(healthy
+                        ? '音频数据正在发送，请说话，等待识别反馈'
+                        : '麦克风声音上传已中断，请检查网络，或挂断后重新接通。');
+                    },
+                  });
+                  engine.on('rtcLocalAudioStats', reportUpload);
                   await engine.publishLocalAudioStream(true);
                   try { await engine.setRecordingVolume(selectedMicrophoneGain); }
                   catch { if (!signal.aborted) setMessage('调整麦克风增益失败，请重试。'); }
@@ -551,6 +576,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
       window.clearTimeout(mediaTimeout);
       window.clearTimeout(recognitionTimeout);
       capture.current?.dispose(); capture.current = null;
+      setBlockedAudioUser('');
       setManualSend(false);
       microphoneTrack.current = undefined;
       element?.removeEventListener('playing', clearMediaTimeout);
@@ -645,6 +671,11 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         </small>}
       </div>}
       <div className="assistant-video-call__actions">
+        {phase !== 'idle' && blockedAudioUser && <button type="button" onClick={() => {
+          setBlockedAudioUser('');
+          try { rtc.current?.resumeRemoteAudioStream(blockedAudioUser); }
+          catch { setMessage('恢复数字人声音失败，请重新接通。'); }
+        }}>播放数字人声音</button>}
         {phase === 'connected' && <button type="button" onClick={() => void toggleMute()} disabled={audioControlBusy} aria-pressed={muted}>
           {muted ? <MicOff size={16} /> : <Mic size={16} />}{muted ? '取消静音' : '静音'}
         </button>}

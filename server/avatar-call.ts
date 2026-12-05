@@ -6,12 +6,14 @@ import { randomUUID } from 'node:crypto';
 import { raw, type Express, type RequestHandler } from 'express';
 import { voiceAsr } from './voice-asr';
 import { voiceLog } from './voice-log';
+import { AvatarSpeechTurn } from './avatar-speech-turn';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { WebSocket } from 'ws';
 import { readToolSettings, writeToolSettings } from './tool-settings';
+import { avatarAgent, registerAvatarDify } from './avatar-dify';
 
 export type AvatarCallSettings = {
-  speechMode?: 'native' | 'legacy'; enabled: boolean; model: 'vidu-s1' | 'vidu-s2'; persona: string; greeting: string;
+  speechMode?: 'native' | 'legacy' | 'agent'; enabled: boolean; model: 'vidu-s1' | 'vidu-s2'; persona: string; greeting: string;
   avatarId: string; imageUrl: string; voice: string; voiceProvider: 'qwen_omni' | 'doubao'; idleSeconds: number; maxSeconds: number;
   interruption: 'server' | 'semantic'; silenceMs: number; temperature: number;
   idleAction: boolean; personaEnhance: boolean; captions: boolean; updatedAt?: string;
@@ -35,7 +37,7 @@ const safeOrigin: RequestHandler = (req, res, next) => {
 };
 
 export function parseAvatarSettings(body: any): AvatarCallSettings | null {
-  if (!body || (body.speechMode !== undefined && !['native', 'legacy'].includes(body.speechMode)) || !['vidu-s1', 'vidu-s2'].includes(body.model) || !['server', 'semantic'].includes(body.interruption)
+  if (!body || (body.speechMode !== undefined && !['native', 'legacy', 'agent'].includes(body.speechMode)) || !['vidu-s1', 'vidu-s2'].includes(body.model) || !['server', 'semantic'].includes(body.interruption)
     || !['qwen_omni', 'doubao'].includes(body.voiceProvider)
     || ['enabled', 'idleAction', 'personaEnhance', 'captions'].some(key => typeof body[key] !== 'boolean')
     || !short(body.persona, 8000) || !short(body.greeting, 1000) || !short(body.avatarId, 160)
@@ -58,32 +60,32 @@ export function avatarCreateBody(config: AvatarCallSettings) {
       persona: config.persona, name: '个人虚拟人',
       ...(config.avatarId ? { id: config.avatarId } : { image_uri: config.imageUrl }),
       ...(config.voice ? { voice: config.voice } : {}),
-      ...(config.greeting ? { greeting_instruction: config.greeting } : {}),
+      ...(config.speechMode === 'agent' ? { greeting_disabled: true } : config.greeting ? { greeting_instruction: config.greeting } : {}),
       idle_action: config.idleAction, persona_enhance: config.personaEnhance,
     },
-    ...(config.model === 'vidu-s2' ? { voice_model: { provider: config.voiceProvider } } : {}),
+    ...(config.model === 'vidu-s2' ? { voice_model: { provider: config.voiceProvider, ...(config.speechMode === 'agent' && config.voice ? { doubao: { voice: config.voice } } : {}) } } : {}),
     // Recognition acknowledgements stay available even when visible captions are off.
     audio: { enable_transcription: true },
     vad: { type: config.interruption, silence_duration_ms: config.silenceMs },
     llm: { temperature: config.temperature },
     // Text input does not refresh the provider's audio-idle clock. Enforce
     // inactivity locally and keep this fallback beyond our hard call limit.
-    idle_timeout_seconds: config.speechMode === 'legacy' ? config.maxSeconds + 60 : config.idleSeconds,
+    idle_timeout_seconds: (config.speechMode === 'legacy' || config.speechMode === 'agent') ? config.maxSeconds + 60 : config.idleSeconds,
   };
 }
 
 class ServiceError extends Error {}
+const hangupMessages: Record<string, string> = {
+  timeout: '数字人等待语音超时，通话已结束。',
+  credit_insufficient: '数字人服务积分不足，通话已结束。',
+  audit_violation: '数字人服务因内容审核结束了通话。',
+  provider_closed: '云端语音服务已断开，请稍后重试。',
+  ai_output_closed: '云端语音输出中断，请稍后重试。',
+};
 export function avatarHangupError(reason: unknown): string | undefined {
   if (reason === 'user_end') return undefined;
-  const messages: Record<string, string> = {
-    timeout: '数字人等待语音超时，通话已结束。',
-    credit_insufficient: '数字人服务积分不足，通话已结束。',
-    audit_violation: '数字人服务因内容审核结束了通话。',
-    provider_closed: '云端语音服务已断开，请稍后重试。',
-    ai_output_closed: '云端语音输出中断，请稍后重试。',
-  };
-  return typeof reason === 'string' && Object.hasOwn(messages, reason)
-    ? messages[reason] : '数字人服务结束了通话，请检查服务状态后重试。';
+  return typeof reason === 'string' && Object.hasOwn(hangupMessages, reason)
+    ? hangupMessages[reason] : '数字人服务结束了通话，请检查服务状态后重试。';
 }
 async function provider(key: string, pathname: string, body?: unknown, signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(body ? 35_000 : 12_000);
@@ -118,7 +120,14 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
   mediaUrls = { stripSignature: (url: string) => url, sign: (url: string) => url },
   asr: Pick<typeof voiceAsr, 'ready' | 'transcribe'> = voiceAsr, recognizeRealtime = recognizeContinuousPcmWithIflytek) {
   registerArchiveRoutes(app, requireAdmin, safeOrigin);
-  const sessions = new Map<string, { signal: AbortSignal; send(text: string): Promise<void>; processing: boolean; input?: PassThrough; startRealtime?: () => void; observeAudio?: (pcm: Buffer, remotePeak?: string) => void }>();
+  registerAvatarDify(app, requireAdmin, safeOrigin);
+  const sessions = new Map<string, { signal: AbortSignal; greet?: () => Promise<void>; send(text: string): Promise<void>; processing: boolean; input?: PassThrough; startRealtime?: () => void; observeAudio?: (pcm: Buffer, remotePeak?: string) => void }>();
+  app.post(callPath + '/:session/greeting', safeOrigin, requireAdmin, async (req, res) => {
+    const session = sessions.get(req.params.session as string);
+    if (!session?.greet) return res.sendStatus(410);
+    try { await session.greet(); res.sendStatus(204); }
+    catch { res.status(502).json({ error: 'Agent 开场问候生成或发送失败。' }); }
+  });
   app.post(callPath + '/:session/stream', safeOrigin, requireAdmin, raw({ type: 'application/octet-stream', limit: '64kb' }), (req, res) => {
     const session = sessions.get(String(req.params.session));
     const input = session?.input;
@@ -179,6 +188,9 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       if (req.body.speechMode === undefined) next.speechMode = current(stored).speechMode;
       if (next.speechMode === 'legacy' && (next.model !== 'vidu-s2' || next.voiceProvider !== 'qwen_omni')) {
         return res.status(400).json({ error: '旧版转写需要 S2 模型和 Qwen Omni 音色服务。' });
+      }
+      if (next.speechMode === 'agent' && (next.model !== 'vidu-s2' || next.voiceProvider !== 'doubao')) {
+        return res.status(400).json({ error: 'Agent 播报需要 S2 模型和豆包音色服务。' });
       }
       if (key?.trim()) stored.secrets.avatarCallApiKey = key.trim();
       if (next.enabled && (!keyFrom(stored) || !next.persona || (!next.avatarId && !next.imageUrl))) {
@@ -276,18 +288,23 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     const key = keyFrom(stored);
     if (!config.enabled || !key) return res.status(503).json({ error: '数字人通话尚未启用。' });
     if (req.get('X-Voice-Capture') !== VOICE_CAPTURE_VERSION) return res.status(409).json({ error: '语音功能已更新，请刷新页面后重新发起通话。' });
-    const legacy = config.speechMode === 'legacy';
-    if (legacy && (config.model !== 'vidu-s2' || config.voiceProvider !== 'qwen_omni')) return res.status(400).json({ error: '独立语音识别需要 vidu-s2 / qwen_omni，请在后台调整。' });
+    const id = randomUUID();
+    const agentMode = config.speechMode === 'agent';
+    const ask = agentMode ? avatarAgent(stored, 'avatar-' + id) : null;
+    if (agentMode && (!ask || config.model !== 'vidu-s2' || config.voiceProvider !== 'doubao')) {
+      return res.status(400).json({ error: '请配置所选 Agent 的密钥，并选择 S2 模型和豆包音色服务。' });
+    }
+    const externalAsr = config.speechMode === 'legacy' || agentMode;
+    if (config.speechMode === 'legacy' && (config.model !== 'vidu-s2' || config.voiceProvider !== 'qwen_omni')) return res.status(400).json({ error: '独立语音识别需要 vidu-s2 / qwen_omni，请在后台调整。' });
     if (busy || Date.now() - lastCall < 3000) return res.status(429).json({ error: '已有通话正在进行，请稍后重试。' });
     busy = true;
     const { iflytekAppId: appId, secrets } = stored;
     const credentials = appId && secrets.iflytekApiKey && secrets.iflytekApiSecret
       ? { appId, apiKey: secrets.iflytekApiKey, apiSecret: secrets.iflytekApiSecret } : null;
-    try { if (legacy && !credentials) await asr.ready(); }
+    try { if (externalAsr && !credentials) await asr.ready(); }
     catch { busy = false; return res.status(503).json({ error: '开源语音模型未就绪，请检查服务器安装日志。' }); }
     if (res.destroyed) { busy = false; return; }
     lastCall = Date.now();
-    const id = randomUUID();
     const conn = randomUUID();
     const created = new Date();
     const visitor = req.get('X-Call-Visitor');
@@ -307,6 +324,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     let limit: ReturnType<typeof setTimeout> | undefined;
     let idle: ReturnType<typeof setTimeout> | undefined;
     let done = false;
+    let generating = false;
     let logAudioWindow: (() => void) | undefined;
     let pongs = true;
     let rtc: { token: string; userId: string } | undefined;
@@ -318,14 +336,15 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     }
     function touchInput() {
       clearTimeout(idle);
+      if (done || generating) return;
       idle = setTimeout(() => finish('idle_timeout', '长时间没有新的语音输入，通话已结束。'), config.idleSeconds * 1000);
     }
-    function finish(reason: string, error?: string) {
+    function finish(reason: string, error?: string, remoteReason?: string) {
       if (done) return;
       done = true;
       logAudioWindow?.();
       sessions.delete(id);
-      voiceLog('call_end', { session: id, reason });
+      voiceLog('call_end', { session: id, reason, remoteReason });
       try { archive?.end(reason); } catch { console.error('[avatar-call] archive end failed'); }
       abort.abort();
       clearTimeout(retry); clearTimeout(limit); clearTimeout(idle); clearInterval(heartbeat);
@@ -385,25 +404,55 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
             readyAt = Date.now();
             clearTimeout(limit);
             limit = setTimeout(() => finish('time_limit'), config.maxSeconds * 1000);
-            if (legacy) {
+            if (externalAsr) {
               touchInput();
               const input = credentials ? new PassThrough() : undefined;
-              sessions.set(id, { input, signal: abort.signal, processing: false, send: async text => {
+              const sendTurn = async (text: string, greeting = false) => {
                 if (done || upstream?.readyState !== WebSocket.OPEN) throw new Error('数字人连接已断开。');
+                const recordInput = () => {
+                  archive?.line('user', text);
+                  event('speech');
+                  if (config.captions) event('caption', { role: 'user', text });
+                };
+                let answer: string | undefined;
+                if (ask) {
+                  if (!greeting) recordInput();
+                  generating = true;
+                  clearTimeout(idle);
+                  try { answer = await ask(text, abort.signal); }
+                  catch { throw new Error('Dify Agent 回答失败，请检查应用运行日志。'); }
+                  finally { generating = false; touchInput(); }
+                  abort.signal.throwIfAborted();
+                }
+                const payload = answer === undefined
+                  ? { text_msg: { msg_id: randomUUID(), content: text, timestamp: Date.now() } }
+                  : { text_tts: { msg_id: randomUUID(), content: answer } };
                 await new Promise<void>((resolve, reject) => {
                   const timer = setTimeout(() => reject(new Error('发送文字超时，请挂断重连。')), 5000);
-                  upstream!.send(JSON.stringify({ type: 99, live_id: liveId, conn_id: conn, seq_id: ++sequence,
-                    payload: { text_msg: { msg_id: randomUUID(), content: text, timestamp: Date.now() } } }), error => {
+                  upstream!.send(JSON.stringify({ type: ask ? 100 : 99, live_id: liveId, conn_id: conn, seq_id: ++sequence,
+                    payload }), error => {
                     clearTimeout(timer); if (error) reject(new Error('发送文字失败，请挂断重连。')); else resolve();
                   });
                 });
-                archive?.line('user', text);
+                abort.signal.throwIfAborted();
                 touchInput();
-                event('speech');
-                if (config.captions) event('caption', { role: 'user', text: text.slice(0, 500) });
+                if (answer !== undefined) {
+                  archive?.line('assistant', answer);
+                  event('reply');
+                  if (config.captions) event('caption', { role: 'assistant', text: answer });
+                } else recordInput();
+              };
+              let opening: Promise<void> | undefined;
+              const greet = ask ? () => opening ??= sendTurn(
+                '视频通话刚接通，请以你的身份主动向访客问好，只输出可以直接说出口的一两句自然问候。'
+                + (config.greeting ? '\n本次开场要求：' + config.greeting : ''), true) : undefined;
+              sessions.set(id, { input, signal: abort.signal, processing: false, greet, send: async text => {
+                if (greet) await greet();
+                await sendTurn(text);
               } });
               if (input) {
-                const delivered = new Set<number>();
+                const turn = new AvatarSpeechTurn();
+                let finals = 0;
                 let received = 0, forwarded = 0, activeBytes = 0, remotePeak: number | null = null;
                 let previousReceived = 0, previousForwarded = 0, previousFinals = 0, windowStart = Date.now();
                 sessions.get(id)!.observeAudio = (pcm, remote) => {
@@ -413,7 +462,10 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                     let sum = 0;
                     for (let i = start; i < end; i += 2) sum += pcm.readInt16LE(i) ** 2;
                     // RMS above -40 dBFS indicates energy, including environmental noise.
-                    if (sum >= (end - start) / 2 * 327.68 ** 2) activeBytes += end - start;
+                    if (sum >= (end - start) / 2 * 327.68 ** 2) {
+                      activeBytes += end - start;
+                      turn.observeVoice((received - pcm.length + end) / 32);
+                    }
                   }
                   if (remote && /^\d{1,3}$/.test(remote) && Number(remote) <= 100) remotePeak = Math.max(remotePeak ?? 0, Number(remote));
                 };
@@ -422,9 +474,9 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   voiceLog('stream_window', { session: id, windowMs: now - windowStart,
                     receivedMs: (received - previousReceived) / 32, activeMs: activeBytes / 32,
                     forwardedMs: (forwarded - previousForwarded) / 32, queuedMs: (received - forwarded) / 32,
-                    finals: delivered.size - previousFinals, remotePeak });
+                    finals: finals - previousFinals, remotePeak });
                   windowStart = now; previousReceived = received; previousForwarded = forwarded;
-                  previousFinals = delivered.size; activeBytes = 0; remotePeak = null;
+                  previousFinals = finals; activeBytes = 0; remotePeak = null;
                 };
                 let pending = Promise.resolve();
                 let cancel: (() => void) | undefined;
@@ -433,32 +485,44 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   voiceLog('stream_started', { session: id });
                   void recognizeRealtime(input, credentials, {
                     registerTask(task) { cancel = task.cancel; },
-                    onProgress(bytes: number) { forwarded = bytes; },
+                    onProgress(bytes: number) {
+                      forwarded = bytes;
+                      if (done) return;
+                      const text = cleanUserTranscript(turn.take(bytes / 32, Date.now()) || '');
+                      if (!/[\p{L}\p{N}]/u.test(text) || isStandaloneHum(text)) return;
+                      voiceLog('realtime_turn', { session: id, textLength: text.length });
+                      pending = pending.then(async () => { await sessions.get(id)?.send(text); })
+                        .catch(error => finish('text_send_failed', error instanceof Error ? error.message : '发送失败，请重新接通。'));
+                    },
                     isCancelled: () => done,
+                    onPartial(segId: number) {
+                      if (done) return;
+                      turn.partial(segId, Date.now());
+                      touchInput();
+                    },
                     onResult(segments) {
-                      for (const { segId, text: rawText } of segments) {
-                        const text = cleanUserTranscript(rawText);
-                        if (delivered.has(segId) || !/[\p{L}\p{N}]/u.test(text) || isStandaloneHum(text)) continue;
-                        delivered.add(segId);
-                        voiceLog('realtime_final', { session: id, segId, textLength: text.length });
-                        pending = pending.then(async () => { await sessions.get(id)?.send(text); })
-                          .catch(() => finish('text_send_failed', '识别文字发送失败，请重新接通。'));
+                      if (done) return;
+                      finals = segments.length;
+                      for (const { segId, text, end } of segments) {
+                        turn.final(segId, text, Date.now());
+                        if (Number.isFinite(end)) turn.observeVoice(end * 1000);
                       }
+                      touchInput();
                     },
                   }).then(() => { if (!done) finish('asr_closed', '实时转写连接已结束，请重新接通。'); })
                     .catch(() => { if (!done) finish('asr_error', '后台实时转写服务连接失败，请检查服务状态后重新接通。'); });
                 };
               }
             }
-            voiceLog('call_ready', { session: id, liveId, asr: legacy ? (credentials ? 'iflytek' : 'local') : 'vidu' });
-            event('ready', { ...rtc, sessionId: id, speechMode: config.speechMode, realtime: legacy && !!credentials });
+            voiceLog('call_ready', { session: id, liveId, asr: externalAsr ? (credentials ? 'iflytek' : 'local') : 'vidu' });
+            event('ready', { ...rtc, sessionId: id, speechMode: externalAsr ? 'legacy' : 'native', replySource: agentMode ? 'dify' : 'vidu', realtime: externalAsr && !!credentials });
           } else if (ack.error_code === 'NOT_READY') retry = setTimeout(init, 2000);
           else finish('handshake_rejected', '数字人未能就绪，请检查后台配置。');
         } else if (readyAt && (message?.type === 9 || message?.type === 10)) {
           const content = message.payload?.text_msg?.content;
           if (typeof content === 'string' && content.trim()) {
             const role = message.type === 9 ? 'user' : 'assistant';
-            if (legacy && role === 'user') return; // Echo of our own text input.
+            if (agentMode || (externalAsr && role === 'user')) return; // Echo of our own text input.
             const text = role === 'user' ? cleanUserTranscript(content) : content.trim();
             if (!text) return;
             const msgId = message.payload.text_msg.msg_id;
@@ -472,7 +536,11 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
             event(role === 'user' ? 'speech' : 'reply');
             if (config.captions) event('caption', { role, text: text.slice(0, 500) });
           }
-        } else if (message?.type === 6) finish('remote_ended', avatarHangupError(message.payload?.hangup?.hangup_reason));
+        } else if (message?.type === 6) {
+          const reason = message.payload?.hangup?.hangup_reason;
+          const known = typeof reason === 'string' && (reason === 'user_end' || Object.hasOwn(hangupMessages, reason));
+          finish('remote_ended', avatarHangupError(reason), known ? reason : 'unknown');
+        }
       });
       upstream.on('close', () => finish('connection_lost', '通话连接已断开。'));
       upstream.on('error', () => finish('connection_error', '暂时无法连接通话服务。'));
