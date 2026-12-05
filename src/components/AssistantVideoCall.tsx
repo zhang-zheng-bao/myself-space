@@ -130,6 +130,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
   const [microphoneGain, setMicrophoneGain] = useState(readStoredMicrophoneGain);
   const [microphoneTestActive, setMicrophoneTestActive] = useState(false);
   const [silenceHint, setSilenceHint] = useState(false);
+  const [realtime, setRealtime] = useState(false);
   const [speechStatus, setSpeechStatus] = useState('');
   const captionId = useRef(0);
   const captionBox = useRef<HTMLDivElement>(null);
@@ -355,7 +356,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
               else setMessage('本次通话已结束。');
               break;
             }
-            if (type === 'reply') { setSpeechStatus('数字人正在回复'); continue; }
+            if (type === 'reply') { setSpeechStatus('已收到数字人回复，可以继续说话'); continue; }
             if (type === 'caption') {
               if ((data.role === 'user' || data.role === 'assistant') && typeof data.text === 'string') {
                 const caption = { id: ++captionId.current, role: data.role, text: data.text };
@@ -399,7 +400,15 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                 signal.throwIfAborted();
                 await engine.publishLocalAudioStream(false);
                 if (!callStream || !data.sessionId) throw new Error('语音采集会话未就绪。');
+                setRealtime(!!data.realtime);
                 capture.current = await captureVoice(callStream, selectedMicrophoneGain, signal, {
+                  stream: data.realtime ? async (pcm, signal) => {
+                    const result = await fetch('/api/assistant/call/' + encodeURIComponent(data.sessionId) + '/stream', {
+                      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm, signal,
+                    });
+                    if (!result.ok) throw new Error('实时音频上传失败（HTTP ' + result.status + '），请重新接通。');
+                  } : undefined,
+                  fatal: fail,
                   level: rms => setMicLevel(Math.min(100, rms * 100)),
                   status: setSpeechStatus,
                   error: text => setSpeechStatus(text),
@@ -410,7 +419,6 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                     });
                     const body = await result.json().catch(() => null);
                     if (!result.ok) throw new Error(body?.error || '语音识别请求失败（HTTP ' + result.status + '）。');
-                    if (!utteranceSignal.aborted) setSpeechStatus('识别完成（' + body.decodeMs + 'ms），已发送，等待数字人回复…');
                   },
                 });
                 signal.throwIfAborted();
@@ -518,7 +526,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         </small>}
       </div>}
       <div className="assistant-video-call__actions">
-        {phase === 'connected' && !muted && <button type="button" onClick={() => capture.current?.flush()}>发送当前语音</button>}
+        {phase === 'connected' && !muted && !realtime && <button type="button" onClick={() => capture.current?.flush()}>发送当前语音</button>}
         {phase === 'connected' && <button type="button" onClick={() => void toggleMute()} disabled={audioControlBusy} aria-pressed={muted}>
           {muted ? <MicOff size={16} /> : <Mic size={16} />}{muted ? '取消静音' : '静音'}
         </button>}

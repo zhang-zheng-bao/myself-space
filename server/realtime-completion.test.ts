@@ -10,8 +10,8 @@ test('transcript joins delayed punctuation and groups complete sentences', () =>
 });
 
 test('realtime final packet retains last sentence and finishes without waiting for socket close', async () => {
-  const source = fs.readFileSync(new URL('./wanchuang-engine.cjs', import.meta.url), 'utf8');
-  const code = source.slice(source.indexOf('function recognizeContinuousPcmWithIflytek('), source.indexOf('function recognizePcmWithIflytek('));
+  const source = fs.readFileSync(new URL('./iflytek-realtime.cjs', import.meta.url), 'utf8');
+  const code = source.slice(source.indexOf('function recognizeContinuousPcmWithIflytek('), source.indexOf('module.exports'));
   let socket:any;
   class Socket {
     onopen:any; onmessage:any; onclose:any; onerror:any;

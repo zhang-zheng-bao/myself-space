@@ -36,8 +36,8 @@ test('cloud hangup failures are actionable without exposing arbitrary provider c
 
 const mockAsr = { ready: async () => {}, transcribe: async () => '测试语音' };
 
-for (const showCaptions of [true, false]) {
-test(`video session acknowledges speech, respects captions=${showCaptions}, and hangs up on disconnect`, { timeout: 8000 }, async () => {
+for (const [showCaptions, realtime] of [[true, false], [false, false], [true, true]]) {
+test(`video session acknowledges speech, realtime=${realtime}, captions=${showCaptions}, and hangs up on disconnect`, { timeout: 8000 }, async () => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'myspace-avatar-'));
   process.env.TOOL_SETTINGS_FILE = path.join(folder, 'test-settings.enc');
   process.env.TOOL_SETTINGS_SECRET = 'test-only-encryption-secret-32-characters';
@@ -92,7 +92,14 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
       assert.equal(key, 'vda_test_only');
       return new WebSocket(`ws://127.0.0.1:${address.port}`);
     },
-  }, undefined, mockAsr);
+  }, undefined, mockAsr, async (input, _credentials, options) => {
+    let segId = 0;
+    for await (const _chunk of input) {
+      const segment = { segId: segId++, text: '测试语音' };
+      options.onResult([segment, segment]);
+    }
+    return [];
+  });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -139,6 +146,11 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
     assert.deepEqual(await clone.json(), { voice: 'new_voice' });
     const currentSettings = readToolSettings();
     currentSettings.avatarCall!.captions = showCaptions;
+    if (realtime) {
+      currentSettings.iflytekAppId = 'test';
+      currentSettings.secrets.iflytekApiKey = 'test';
+      currentSettings.secrets.iflytekApiSecret = 'test';
+    }
     writeToolSettings(currentSettings);
     const beforeOldClient = calls.length;
     const stale = await fetch(url + '/api/assistant/call', { method: 'POST', headers: { 'x-test-admin': '1' } });
@@ -168,13 +180,15 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
     assert.equal(calls.at(-1)?.body.audio.enable_transcription, true);
     assert.equal((await fetch(url + '/api/assistant/call', { method: 'POST', headers: admin })).status, 429);
     const ready = events.split('\n\n').filter(s => s.startsWith('data: ')).map(s => JSON.parse(s.slice(6))).find(s => s.type === 'ready');
-    const audioUrl = url + '/api/assistant/call/' + ready.data.sessionId + '/audio';
+    assert.equal(ready.data.realtime, realtime);
+    const audioUrl = url + '/api/assistant/call/' + ready.data.sessionId + (realtime ? '/stream' : '/audio');
     const audioHeaders = { 'x-test-admin': '1', 'Content-Type': 'application/octet-stream' };
     assert.equal((await fetch(audioUrl, {method:'POST'})).status, 401);
-    assert.equal((await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(2)})).status, 400);
+    assert.equal((await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(1)})).status, 400);
     for(let i=0;i<5;i++) {
       const result = await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(6400)});
-      assert.equal(result.status, 200); assert.equal((await result.json()).text, '测试语音');
+      assert.equal(result.status, realtime ? 204 : 200);
+      if (!realtime) assert.equal((await result.json()).text, '测试语音');
     }
     await new Promise(r => setTimeout(r, 20));
     assert.equal(texts.length,5);
