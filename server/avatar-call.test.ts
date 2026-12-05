@@ -1,3 +1,4 @@
+import { VOICE_CAPTURE_VERSION } from '../src/voice/protocol';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -51,7 +52,11 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
       socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: '你好呀' } } }));
       socket.send(JSON.stringify({ type: 9, payload: { text_msg: { content: '介绍一下你自己' } } }));
     }
-    if (signal.type === 99) texts.push(signal);
+    if (signal.type === 99) {
+      texts.push(signal);
+      socket.send(JSON.stringify({ type: 9, payload: signal.payload }));
+      if (texts.length === 5) socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: '全部收到' } } }));
+    }
     if (signal.type === 5) hangup.resolve(signal);
   }));
   const texts: any[] = [];
@@ -91,7 +96,7 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const admin = { 'x-test-admin': '1', 'Content-Type': 'application/json' };
+  const admin = { 'X-Voice-Capture': VOICE_CAPTURE_VERSION, 'x-test-admin': '1', 'Content-Type': 'application/json' };
   const settings = '/api/admin/assistant/call/settings';
   const controller = new AbortController();
   try {
@@ -135,19 +140,24 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
     const currentSettings = readToolSettings();
     currentSettings.avatarCall!.captions = showCaptions;
     writeToolSettings(currentSettings);
+    const beforeOldClient = calls.length;
+    const stale = await fetch(url + '/api/assistant/call', { method: 'POST', headers: { 'x-test-admin': '1' } });
+    assert.equal(stale.status, 409);
+    assert.match((await stale.json()).error, /刷新页面/);
+    assert.equal(calls.length, beforeOldClient);
     const response = await fetch(url + '/api/assistant/call', { method: 'POST', headers: admin, signal: controller.signal });
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
     let events = '';
-    while (!events.includes('"type":"speech"') || (showCaptions && !events.includes('"role":"user","text":"介绍一下你自己"'))) {
+    while (!events.includes('"type":"reply"')) {
       const next = await reader.read();
       assert.equal(next.done, false);
       events += next.value;
     }
     assert.match(events, /"type":"ready"/);
-    assert.match(events, /"type":"speech","data":null/);
+    assert.doesNotMatch(events, /"type":"speech"/);
     if (showCaptions) {
       assert.ok(events.includes('"type":"caption","data":{"role":"assistant","text":"你好呀"}'));
-      assert.ok(events.includes('"type":"caption","data":{"role":"user","text":"介绍一下你自己"}'));
+      assert.doesNotMatch(events, /介绍一下你自己/);
     } else {
       assert.doesNotMatch(events, /"type":"caption"|你好呀|介绍一下你自己/);
     }
@@ -169,6 +179,17 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
     await new Promise(r => setTimeout(r, 20));
     assert.equal(texts.length,5);
     assert.equal(texts[0].payload.text_msg.content,'测试语音');
+    let replies = 0;
+    while (replies < 2) {
+      const next = await reader.read();
+      assert.equal(next.done, false);
+      events += next.value;
+      replies = (events.match(/"type":"reply"/g) || []).length;
+    }
+    const parsedEvents = events.split('\n\n').filter(s => s.startsWith('data: ')).map(s => JSON.parse(s.slice(6)));
+    assert.equal(parsedEvents.filter(e => e.type === 'speech').length, 5);
+    assert.equal(parsedEvents.filter(e => e.type === 'caption' && e.data.role === 'user').length, showCaptions ? 5 : 0,
+      'Each actual utterance appears once, including repeated identical speech and provider echoes');
     await reader.cancel();
     const message = await Promise.race([hangup.promise, new Promise((_, reject) => {
       setTimeout(() => reject(new Error('missing upstream hangup')), 2000).unref();
@@ -237,7 +258,7 @@ for (const ownCos of [true, false]) {
       });
       assert.equal(clone.status, 200);
       assert.equal(calls.find(call => call.url === '/live/v1/voices/clone')?.body.audio_url, sign(audioUrl));
-      const call = await fetch(base + '/api/assistant/call', { method: 'POST' });
+      const call = await fetch(base + '/api/assistant/call', { method: 'POST', headers: { 'X-Voice-Capture': VOICE_CAPTURE_VERSION } });
       await call.text();
       assert.equal(calls.find(call => call.url === '/live/s_avatar/realtime')?.body.avatar.image_uri, sign(imageUrl));
       assert.deepEqual(signedInputs, [audioUrl, imageUrl]);

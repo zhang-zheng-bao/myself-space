@@ -1,6 +1,7 @@
 import "./assistant-video-call.css";
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
+import { VOICE_CAPTURE_VERSION } from '../voice/protocol';
 import { captureVoice } from '../voice/recorder';
 
 type Rtc = {
@@ -332,7 +333,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
       signal.throwIfAborted();
       if (!(await sdk.isSupported()).support) throw new Error('当前浏览器不支持音视频通话，请用 Chrome 或 Edge 重试。');
       signal.throwIfAborted();
-      const response = await fetch('/api/assistant/call', { method: 'POST', signal });
+      const response = await fetch('/api/assistant/call', { method: 'POST', headers: { 'X-Voice-Capture': VOICE_CAPTURE_VERSION }, signal });
       if (!response.ok || !response.body) throw new Error((await response.json().catch(() => null))?.error || '无法发起通话。');
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let pending = '';
@@ -473,17 +474,20 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
           error: '暂时无法读取通话状态，请返回后重试。',
         }[availability]}</small>}
       </div>}
+    </div>
       {phase !== 'idle' && captions.length > 0 && <div ref={captionBox} className="assistant-video-call__captions" aria-live="polite">
         {captions.map(caption => <p key={caption.id} className="assistant-video-call__caption" data-role={caption.role}
           aria-label={caption.role === 'user' ? '你说' : identityName + '说'}>
-          {caption.text}
+          <span className="assistant-video-call__speaker">{caption.role === 'user' ? '你' : identityName}</span>{caption.text}
         </p>)}
       </div>}
-    </div>
     {message && <p role="status" className="assistant-video-call__message">{message}</p>}
-    {phase !== 'idle' && <p role="status" className="assistant-video-call__message">{muted ? '麦克风已静音' : speechStatus}</p>}
+    {phase !== 'idle' && <p role="status" className="assistant-video-call__progress"><span aria-hidden="true" />{muted ? '麦克风已静音' : speechStatus}</p>}
     <div className="assistant-video-call__controls">
-      {phase !== 'connecting' && <div className="assistant-video-call__mic-settings">
+      {phase !== 'connecting' && <div className="assistant-video-call__audio">
+        <details className="assistant-video-call__devices">
+        <summary>音频设置 <span>{microphoneGain}% · {microphones.find(device => device.deviceId === microphoneId)?.label || '系统默认麦克风'}</span></summary>
+        <div className="assistant-video-call__mic-settings">
         <label htmlFor="assistant-call-mic-select">麦克风</label>
         <select id="assistant-call-mic-select" disabled={audioControlBusy || phase !== 'idle'} value={microphoneId} onChange={event => void selectMicrophone(event.target.value)}>
           <option value="">系统默认</option>
@@ -498,11 +502,14 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         {phase === 'idle' && <button type="button" onClick={() => void toggleMicrophoneTest()}>
           {microphoneTestActive ? '停止试音' : '试一下麦克风'}
         </button>}
+        {microphoneGain > 100 && <small className="assistant-video-call__silence-hint">增益过高可能使声音失真，正常音量建议使用 100%。</small>}
+        </div>
+        </details>
         {(phase === 'connected' || microphoneTestActive) && <div className="assistant-video-call__mic-meter" data-phase={phase}>
           <div className="assistant-video-call__mic-level" role="meter" aria-label="麦克风"
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={displayMicrophoneLevel(micLevel)}
             aria-valuetext={`${displayMicrophoneLevel(micLevel)}%`} data-raw-level={micLevel}>
-            <span>麦克风</span>
+            <span>{muted ? '已静音' : '输入音量'}</span>
             <span className="assistant-video-call__mic-level-track"><span style={{ width: `${displayMicrophoneLevel(micLevel)}%` }} /></span>
           </div>
         </div>}

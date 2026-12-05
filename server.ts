@@ -2917,6 +2917,7 @@ async function startServer() {
     app.use(compression({ filter: (req, res) => /\.(?:glb|hdr)$/.test(req.path) || compression.filter(req, res) }));
     app.use(express.static(distPath, {
       setHeaders(res, filePath) {
+        if (filePath.endsWith(".html")) res.setHeader("Cache-Control", "no-cache");
         const relative = path.relative(distPath, filePath).split(path.sep).join("/");
         // 带内容哈希的打包文件可以长期缓存；书桌素材改动时会换文件名或 ?v= 版本号。
         if (relative.startsWith("assets/")) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
@@ -2924,6 +2925,7 @@ async function startServer() {
       },
     }));
     app.get("*", (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

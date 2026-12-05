@@ -1,3 +1,4 @@
+import { VOICE_CAPTURE_VERSION } from '../src/voice/protocol';
 import { randomUUID } from 'node:crypto';
 import { raw, type Express, type RequestHandler } from 'express';
 import { voiceAsr } from './voice-asr';
@@ -237,13 +238,14 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       res.json({ enabled: Boolean(config.enabled && keyFrom(stored)), captions: config.captions });
     } catch { res.json({ enabled: false, captions: false }); }
   });
-  app.post(callPath, safeOrigin, requireAdmin, async (_req, res) => {
+  app.post(callPath, safeOrigin, requireAdmin, async (req, res) => {
     let stored;
     try { stored = readToolSettings(); }
     catch { return res.status(503).json({ error: '暂时无法读取通话配置。' }); }
     const config = current(stored);
     const key = keyFrom(stored);
     if (!config.enabled || !key) return res.status(503).json({ error: '数字人通话尚未启用。' });
+    if (req.get('X-Voice-Capture') !== VOICE_CAPTURE_VERSION) return res.status(409).json({ error: '语音功能已更新，请刷新页面后重新发起通话。' });
     if (config.model !== 'vidu-s2' || config.voiceProvider !== 'qwen_omni') return res.status(400).json({ error: '独立语音识别需要 vidu-s2 / qwen_omni，请在后台调整。' });
     if (busy || Date.now() - lastCall < 3000) return res.status(429).json({ error: '已有通话正在进行，请稍后重试。' });
     busy = true;
@@ -352,7 +354,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
               event('speech');
               if (config.captions) event('caption', { role: 'user', text: text.slice(0, 500) });
             } });
-            voiceLog('call_ready', { session: id, liveId });
+            voiceLog('call_ready', { session: id, liveId, captureVersion: VOICE_CAPTURE_VERSION });
             event('ready', { ...rtc, sessionId: id });
           } else if (ack.error_code === 'NOT_READY') retry = setTimeout(init, 2000);
           else finish('handshake_rejected', '数字人未能就绪，请检查后台配置。');
@@ -360,9 +362,11 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
           const content = message.payload?.text_msg?.content;
           if (typeof content === 'string' && content.trim()) {
             voiceLog('provider_caption', { session: id, role: message.type === 9 ? 'user' : 'assistant', textLength: content.length });
-            if (message.type === 9) event('speech');
-            if (message.type === 10) event('reply');
-            if (config.captions) event('caption', { role: message.type === 9 ? 'user' : 'assistant', text: content.trim().slice(0, 500) });
+            // Type 9 echoes our type 99 input; local ASR already emitted its caption.
+            if (message.type === 10) {
+              event('reply');
+              if (config.captions) event('caption', { role: 'assistant', text: content.trim().slice(0, 500) });
+            }
           }
         } else if (message?.type === 6) finish('remote_ended', avatarHangupError(message.payload?.hangup?.hangup_reason));
       });
