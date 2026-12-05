@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { Express, RequestHandler } from 'express';
+import { raw, type Express, type RequestHandler } from 'express';
+import { voiceAsr } from './voice-asr';
+import { voiceLog } from './voice-log';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { WebSocket } from 'ws';
 import { readToolSettings, writeToolSettings } from './tool-settings';
@@ -99,7 +101,35 @@ const dial = (url: string, key: string) => new WebSocket(url, { headers: { Autho
 
 export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, supabase: SupabaseClient | null,
   transport = { request: provider, dial },
-  mediaUrls = { stripSignature: (url: string) => url, sign: (url: string) => url }) {
+  mediaUrls = { stripSignature: (url: string) => url, sign: (url: string) => url },
+  asr: Pick<typeof voiceAsr, 'ready' | 'transcribe'> = voiceAsr) {
+  const sessions = new Map<string, { signal: AbortSignal; send(text: string): Promise<void>; processing: boolean }>();
+  app.post(callPath + '/:session/audio', safeOrigin, requireAdmin, raw({ type: 'application/octet-stream', limit: 960000 }), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const session = sessions.get(req.params.session as string);
+    if (!session || session.signal.aborted) return res.status(410).json({ error: '通话已结束，请重新接通。' });
+    if (!Buffer.isBuffer(req.body) || req.body.length < 3840 || req.body.length % 2) return res.status(400).json({ error: '需要 16kHz 单声道 PCM16 音频。' });
+    if (session.processing) return res.status(429).json({ error: '上一句还在识别，请稍后再说。' });
+    session.processing = true;
+    const disconnected = new AbortController();
+    const signal = AbortSignal.any([session.signal, disconnected.signal]);
+    res.on('close', () => { if (!res.writableEnded) disconnected.abort(); });
+    const started = Date.now();
+    const diagnostic = { session: req.params.session, utterance: randomUUID(), audioMs: req.body.length / 32 };
+    voiceLog('audio_received', diagnostic);
+    try {
+      const text = await asr.transcribe(req.body, signal);
+      signal.throwIfAborted();
+      voiceLog('recognized', { ...diagnostic, decodeMs: Date.now() - started, textLength: text.length });
+      if (!/[\p{L}\p{N}]/u.test(text)) return res.status(422).json({ error: '收到音频，但未识别出文字；请检查麦克风或提高增益。' });
+      await session.send(text);
+      voiceLog('text_sent', diagnostic);
+      res.json({ text, decodeMs: Date.now() - started });
+    } catch (error) {
+      voiceLog('utterance_failed', { ...diagnostic, cancelled: signal.aborted });
+      if (!res.destroyed) res.status(502).json({ error: signal.aborted ? '本句已取消。' : error instanceof Error ? error.message : '语音识别失败。' });
+    } finally { session.processing = false; }
+  });
   let busy = false;
   let lastCall = 0;
   let lastClone = 0;
@@ -212,8 +242,12 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     const config = current(stored);
     const key = keyFrom(stored);
     if (!config.enabled || !key) return res.status(503).json({ error: '数字人通话尚未启用。' });
+    if (config.model !== 'vidu-s2' || config.voiceProvider !== 'qwen_omni') return res.status(400).json({ error: '独立语音识别需要 vidu-s2 / qwen_omni，请在后台调整。' });
     if (busy || Date.now() - lastCall < 3000) return res.status(429).json({ error: '已有通话正在进行，请稍后重试。' });
     busy = true;
+    try { await asr.ready(); }
+    catch { busy = false; return res.status(503).json({ error: '开源语音模型未就绪，请检查服务器安装日志。' }); }
+    if (res.destroyed) { busy = false; return; }
     lastCall = Date.now();
     const id = randomUUID();
     const conn = randomUUID();
@@ -238,6 +272,8 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     function finish(reason: string, error?: string) {
       if (done) return;
       done = true;
+      sessions.delete(id);
+      voiceLog('call_end', { session: id, reason });
       abort.abort();
       clearTimeout(retry); clearTimeout(limit); clearInterval(heartbeat);
       if (upstream?.readyState === WebSocket.OPEN) {
@@ -295,13 +331,28 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
             readyAt = Date.now();
             clearTimeout(limit);
             limit = setTimeout(() => finish('time_limit'), config.maxSeconds * 1000);
-            event('ready', rtc);
+            sessions.set(id, { signal: abort.signal, processing: false, send: async text => {
+              if (done || upstream?.readyState !== WebSocket.OPEN) throw new Error('数字人连接已断开。');
+              await new Promise<void>((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error('发送文字超时，请挂断重连。')), 5000);
+                upstream!.send(JSON.stringify({ type: 99, live_id: liveId, conn_id: conn, seq_id: ++sequence,
+                  payload: { text_msg: { msg_id: randomUUID(), content: text, timestamp: Date.now() } } }), error => {
+                  clearTimeout(timer); if (error) reject(new Error('发送文字失败，请挂断重连。')); else resolve();
+                });
+              });
+              event('speech');
+              if (config.captions) event('caption', { role: 'user', text: text.slice(0, 500) });
+            } });
+            voiceLog('call_ready', { session: id, liveId });
+            event('ready', { ...rtc, sessionId: id });
           } else if (ack.error_code === 'NOT_READY') retry = setTimeout(init, 2000);
           else finish('handshake_rejected', '数字人未能就绪，请检查后台配置。');
         } else if (readyAt && (message?.type === 9 || message?.type === 10)) {
           const content = message.payload?.text_msg?.content;
           if (typeof content === 'string' && content.trim()) {
+            voiceLog('provider_caption', { session: id, role: message.type === 9 ? 'user' : 'assistant', textLength: content.length });
             if (message.type === 9) event('speech');
+            if (message.type === 10) event('reply');
             if (config.captions) event('caption', { role: message.type === 9 ? 'user' : 'assistant', text: content.trim().slice(0, 500) });
           }
         } else if (message?.type === 6) finish('remote_ended', avatarHangupError(message.payload?.hangup?.hangup_reason));

@@ -32,6 +32,8 @@ test('cloud hangup failures are actionable without exposing arbitrary provider c
   assert.equal(typeof avatarHangupError('__proto__'), 'string');
 });
 
+const mockAsr = { ready: async () => {}, transcribe: async () => '测试语音' };
+
 for (const showCaptions of [true, false]) {
 test(`video session acknowledges speech, respects captions=${showCaptions}, and hangs up on disconnect`, { timeout: 8000 }, async () => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'myspace-avatar-'));
@@ -48,8 +50,10 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
       socket.send(JSON.stringify({ type: 10, payload: { text_msg: { content: '你好呀' } } }));
       socket.send(JSON.stringify({ type: 9, payload: { text_msg: { content: '介绍一下你自己' } } }));
     }
+    if (signal.type === 99) texts.push(signal);
     if (signal.type === 5) hangup.resolve(signal);
   }));
+  const texts: any[] = [];
   const calls: { url: string; body: any }[] = [];
   const app = express();
   app.use(express.json());
@@ -82,7 +86,7 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
       assert.equal(key, 'vda_test_only');
       return new WebSocket(`ws://127.0.0.1:${address.port}`);
     },
-  });
+  }, undefined, mockAsr);
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -152,12 +156,25 @@ test(`video session acknowledges speech, respects captions=${showCaptions}, and 
     assert.equal(calls.at(-1)?.body.avatar.id, 'existing-avatar');
     assert.equal(calls.at(-1)?.body.audio.enable_transcription, true);
     assert.equal((await fetch(url + '/api/assistant/call', { method: 'POST', headers: admin })).status, 429);
+    const ready = events.split('\n\n').filter(s => s.startsWith('data: ')).map(s => JSON.parse(s.slice(6))).find(s => s.type === 'ready');
+    const audioUrl = url + '/api/assistant/call/' + ready.data.sessionId + '/audio';
+    const audioHeaders = { 'x-test-admin': '1', 'Content-Type': 'application/octet-stream' };
+    assert.equal((await fetch(audioUrl, {method:'POST'})).status, 401);
+    assert.equal((await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(2)})).status, 400);
+    for(let i=0;i<5;i++) {
+      const result = await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(6400)});
+      assert.equal(result.status, 200); assert.equal((await result.json()).text, '测试语音');
+    }
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(texts.length,5);
+    assert.equal(texts[0].payload.text_msg.content,'测试语音');
     await reader.cancel();
     const message = await Promise.race([hangup.promise, new Promise((_, reject) => {
       setTimeout(() => reject(new Error('missing upstream hangup')), 2000).unref();
     })]);
     assert.equal(message.live_id, '900719925474099312');
     assert.equal(message.payload.hangup.hangup_reason, 'user_end');
+    assert.equal((await fetch(audioUrl, { method: 'POST', headers: audioHeaders, body: Buffer.alloc(6400) })).status, 410);
   } finally {
     controller.abort();
     server.closeAllConnections();
@@ -196,7 +213,7 @@ for (const ownCos of [true, false]) {
         return {};
       },
       dial: () => { throw new Error('Unexpected WebSocket connection'); },
-    }, { stripSignature, sign: url => { signedInputs.push(url); return sign(url); } });
+    }, { stripSignature, sign: url => { signedInputs.push(url); return sign(url); } }, mockAsr);
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
