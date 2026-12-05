@@ -19,7 +19,13 @@ test('Agent greeting and two spoken replies share the conversation, TTS text, ca
   app.post('/chat-messages', (req, res) => {
     queries.push(req.body);
     const answer = replies[queries.length - 1];
-    const events = [{ event: 'agent_message', answer, conversation_id: 'same-chat' }, { event: 'message_end' }];
+    const prefixes = ['<think>准备问候</think>', String.raw`\<think> \<!--dify-deepseek-reasoning-->（访客回应了问候。） \</think>`, '<think>第一段</think><think>第二段</think>'];
+    const prefix = prefixes[queries.length - 1];
+    const events = [
+      { event: 'agent_message', answer: prefix.slice(0, 4), conversation_id: 'same-chat' },
+      { event: 'agent_message', answer: prefix.slice(4) + answer },
+      { event: 'message_end' },
+    ];
     res.type('text/event-stream').end(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''));
   });
   const rtc = new WebSocketServer({ host: '127.0.0.1', port: 0 });

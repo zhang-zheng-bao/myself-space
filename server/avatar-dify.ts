@@ -44,7 +44,12 @@ export function avatarAgent(stored: ReturnType<typeof readToolSettings>, user: s
       const event = JSON.parse(line.slice(5));
       if (typeof event.conversation_id === 'string') nextId = event.conversation_id;
       if (event.event === 'error') break;
-      if (event.event === 'message_end' && answer.trim()) { conversationId = nextId; return answer; }
+      if (event.event === 'message_end') {
+        const spokenAnswer = answer.replace(/\\?<think\s*>[\s\S]*?(?:\\?<\/think\s*>|$)/gi, '').trim();
+        if (!spokenAnswer) break;
+        conversationId = nextId;
+        return spokenAnswer;
+      }
       if (typeof event.answer !== 'string') continue;
       if (event.event === 'message_replace') answer = event.answer;
       if (event.event === 'message' || event.event === 'agent_message') answer += event.answer;
