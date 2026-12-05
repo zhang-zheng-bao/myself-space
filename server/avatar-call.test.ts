@@ -17,6 +17,7 @@ test('recognition acknowledgements remain enabled when captions are hidden', () 
   };
   assert.equal(avatarCreateBody({ ...validSettings, captions: false }).audio.enable_transcription, true);
   assert.equal(avatarCreateBody({ ...validSettings, captions: true }).audio?.enable_transcription, true);
+  assert.ok(avatarCreateBody(validSettings).idle_timeout_seconds > validSettings.maxSeconds);
   assert.equal(parseAvatarSettings(validSettings)?.captions, true);
   const { captions: _captions, ...withoutCaptions } = validSettings;
   assert.equal(parseAvatarSettings(withoutCaptions), null);

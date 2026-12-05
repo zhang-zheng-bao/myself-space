@@ -62,7 +62,9 @@ export function avatarCreateBody(config: AvatarCallSettings) {
     audio: { enable_transcription: true },
     vad: { type: config.interruption, silence_duration_ms: config.silenceMs },
     llm: { temperature: config.temperature },
-    idle_timeout_seconds: config.idleSeconds,
+    // Text input does not refresh the provider's audio-idle clock. Enforce
+    // inactivity locally and keep this fallback beyond our hard call limit.
+    idle_timeout_seconds: config.maxSeconds + 60,
   };
 }
 
@@ -260,6 +262,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     let retry: ReturnType<typeof setTimeout> | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     let limit: ReturnType<typeof setTimeout> | undefined;
+    let idle: ReturnType<typeof setTimeout> | undefined;
     let done = false;
     let pongs = true;
     let rtc: { token: string; userId: string } | undefined;
@@ -269,13 +272,17 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     function signal(type: number, payload: unknown) {
       upstream?.send(JSON.stringify({ type, live_id: liveId, conn_id: conn, seq_id: ++sequence, payload }), () => {});
     }
+    function touchInput() {
+      clearTimeout(idle);
+      idle = setTimeout(() => finish('idle_timeout', '长时间没有新的语音输入，通话已结束。'), config.idleSeconds * 1000);
+    }
     function finish(reason: string, error?: string) {
       if (done) return;
       done = true;
       sessions.delete(id);
       voiceLog('call_end', { session: id, reason });
       abort.abort();
-      clearTimeout(retry); clearTimeout(limit); clearInterval(heartbeat);
+      clearTimeout(retry); clearTimeout(limit); clearTimeout(idle); clearInterval(heartbeat);
       if (upstream?.readyState === WebSocket.OPEN) {
         signal(5, { hangup: { hangup_reason: 'user_end' } });
         upstream.close();
@@ -331,6 +338,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
             readyAt = Date.now();
             clearTimeout(limit);
             limit = setTimeout(() => finish('time_limit'), config.maxSeconds * 1000);
+            touchInput();
             sessions.set(id, { signal: abort.signal, processing: false, send: async text => {
               if (done || upstream?.readyState !== WebSocket.OPEN) throw new Error('数字人连接已断开。');
               await new Promise<void>((resolve, reject) => {
@@ -340,6 +348,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   clearTimeout(timer); if (error) reject(new Error('发送文字失败，请挂断重连。')); else resolve();
                 });
               });
+              touchInput();
               event('speech');
               if (config.captions) event('caption', { role: 'user', text: text.slice(0, 500) });
             } });
