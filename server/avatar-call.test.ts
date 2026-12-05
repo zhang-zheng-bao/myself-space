@@ -60,6 +60,8 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     if (signal.type === 5) hangup.resolve(signal);
   }));
   const texts: any[] = [];
+  const utterances = ['嗯，嗯。', '嗯，我听到了。', '好', '对', '继续', '继续'];
+  let localIndex = 0;
   const calls: { url: string; body: any }[] = [];
   const app = express();
   app.use(express.json());
@@ -92,10 +94,10 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
       assert.equal(key, 'vda_test_only');
       return new WebSocket(`ws://127.0.0.1:${address.port}`);
     },
-  }, undefined, mockAsr, async (input, _credentials, options) => {
+  }, undefined, { ...mockAsr, transcribe: async () => utterances[localIndex++] }, async (input, _credentials, options) => {
     let segId = 0;
     for await (const _chunk of input) {
-      const segment = { segId: segId++, text: '测试语音' };
+      const segment = { segId, text: utterances[segId++] };
       options.onResult([segment, segment]);
     }
     return [];
@@ -185,14 +187,14 @@ test(`video session acknowledges speech, realtime=${realtime}, captions=${showCa
     const audioHeaders = { 'x-test-admin': '1', 'Content-Type': 'application/octet-stream' };
     assert.equal((await fetch(audioUrl, {method:'POST'})).status, 401);
     assert.equal((await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(1)})).status, 400);
-    for(let i=0;i<5;i++) {
+    for(let i=0;i<utterances.length;i++) {
       const result = await fetch(audioUrl, {method:'POST', headers:audioHeaders, body:Buffer.alloc(6400)});
-      assert.equal(result.status, realtime ? 204 : 200);
-      if (!realtime) assert.equal((await result.json()).text, '测试语音');
+      assert.equal(result.status, realtime || i === 0 ? 204 : 200);
+      if (!realtime && i > 0) assert.equal((await result.json()).text, utterances[i]);
     }
     await new Promise(r => setTimeout(r, 20));
     assert.equal(texts.length,5);
-    assert.equal(texts[0].payload.text_msg.content,'测试语音');
+    assert.deepEqual(texts.map(message => message.payload.text_msg.content), utterances.slice(1));
     let replies = 0;
     while (replies < 2) {
       const next = await reader.read();

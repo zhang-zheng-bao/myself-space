@@ -104,6 +104,10 @@ async function provider(key: string, pathname: string, body?: unknown, signal?: 
 
 const dial = (url: string, key: string) => new WebSocket(url, { headers: { Authorization: `Token ${key}` }, handshakeTimeout: 10_000, maxPayload: 256 * 1024, followRedirects: false });
 
+function isStandaloneHum(text: string) {
+  return /^嗯+$/u.test(text.replace(/[\s\p{P}…~～]/gu, ''));
+}
+
 export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, supabase: SupabaseClient | null,
   transport = { request: provider, dial },
   mediaUrls = { stripSignature: (url: string) => url, sign: (url: string) => url },
@@ -140,6 +144,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       signal.throwIfAborted();
       voiceLog('recognized', { ...diagnostic, decodeMs: Date.now() - started, textLength: text.length });
       if (!/[\p{L}\p{N}]/u.test(text)) return res.status(422).json({ error: '收到音频，但未识别出文字；请检查麦克风或提高增益。' });
+      if (isStandaloneHum(text)) return res.status(204).end();
       await session.send(text);
       voiceLog('text_sent', diagnostic);
       res.json({ text, decodeMs: Date.now() - started });
@@ -411,7 +416,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   isCancelled: () => done,
                   onResult(segments) {
                     for (const { segId, text } of segments) {
-                      if (delivered.has(segId) || !/[\p{L}\p{N}]/u.test(text)) continue;
+                      if (delivered.has(segId) || !/[\p{L}\p{N}]/u.test(text) || isStandaloneHum(text)) continue;
                       delivered.add(segId);
                       voiceLog('realtime_final', { session: id, segId, textLength: text.length });
                       pending = pending.then(async () => { await sessions.get(id)?.send(text); })

@@ -28,7 +28,7 @@ const microphoneGains = [100, 150, 200, 300] as const;
 type MicrophoneGain = typeof microphoneGains[number];
 type LevelMonitorCallbacks = {
   onLevel(level: number): void;
-  onReady?(): void;
+  onReady?(stream: MediaStream): void;
   onError?(error: unknown): void;
   onRequest?(request: Promise<MediaStream>): void;
 };
@@ -48,6 +48,16 @@ function readStoredMicrophoneGain(): MicrophoneGain {
 function displayMicrophoneLevel(rawLevel: number) {
   return Math.round(Math.sqrt(Math.max(0, Math.min(100, rawLevel)) / 100) * 100);
 }
+function microphoneConstraints(deviceId: string): MediaTrackConstraints {
+  return { deviceId: deviceId ? { exact: deviceId } : undefined, channelCount: 1,
+    echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+}
+
+function noiseSuppressionStatus(stream: MediaStream) {
+  const enabled = stream.getAudioTracks()[0]?.getSettings?.().noiseSuppression;
+  return enabled === undefined ? '浏览器未报告降噪状态' : enabled ? '浏览器降噪已开启' : '浏览器降噪未开启';
+}
+
 function startLevelMonitor(deviceId: string, callbacks: LevelMonitorCallbacks) {
   let stream: MediaStream | null = null;
   let context: AudioContext | null = null;
@@ -66,12 +76,12 @@ function startLevelMonitor(deviceId: string, callbacks: LevelMonitorCallbacks) {
   const start = async () => {
     try {
       const request = navigator.mediaDevices.getUserMedia({
-        audio: { deviceId: deviceId ? { exact: deviceId } : undefined, echoCancellation: true },
+        audio: microphoneConstraints(deviceId),
       });
       callbacks.onRequest?.(request);
       stream = await request;
       if (disposed) { stream.getTracks().forEach(track => track.stop()); stream = null; return; }
-      callbacks.onReady?.();
+      callbacks.onReady?.(stream);
       context = new AudioContext();
       await context.resume();
       if (disposed) { dispose(); return; }
@@ -128,6 +138,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
   const [microphoneId, setMicrophoneId] = useState(readStoredMicrophone);
   const [microphoneGain, setMicrophoneGain] = useState(readStoredMicrophoneGain);
+  const [noiseStatus, setNoiseStatus] = useState('');
   const [microphoneTestActive, setMicrophoneTestActive] = useState(false);
   const [silenceHint, setSilenceHint] = useState(false);
   const [realtime, setRealtime] = useState(false);
@@ -199,6 +210,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     if (microphoneTestActive) { stopMicrophoneTest(); return; }
     const generation = ++microphoneTestGeneration.current;
     const selected = microphoneIdRef.current;
+    setNoiseStatus('');
     setMicrophoneTestActive(true);
     setMicLevel(0);
     setMessage('');
@@ -211,7 +223,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
           if (microphoneTestRequest.current === request) microphoneTestRequest.current = null;
         });
       },
-      onReady: () => { void refreshMicrophones(); },
+      onReady: stream => { setNoiseStatus(noiseSuppressionStatus(stream)); void refreshMicrophones(); },
       onLevel: level => {
         if (generation === microphoneTestGeneration.current) setMicLevel(level);
       },
@@ -316,11 +328,12 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
       const [sdk] = await Promise.all([
         loadSdk(),
         navigator.mediaDevices.getUserMedia({
-          audio: { deviceId: selectedMicrophoneId ? { exact: selectedMicrophoneId } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: microphoneConstraints(selectedMicrophoneId),
           video: false,
         }).then(async stream => {
           if (signal.aborted) { stream.getTracks().forEach(track => track.stop()); return; }
           callStream = stream;
+          setNoiseStatus(noiseSuppressionStatus(stream));
           await refreshMicrophones();
         }, error => {
           const name = (error as { name?: string } | null)?.name;
@@ -430,6 +443,10 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                     const result = await fetch('/api/assistant/call/' + encodeURIComponent(data.sessionId) + '/audio', {
                       method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm, signal: utteranceSignal,
                     });
+                    if (result.status === 204) {
+                      setSpeechStatus('可以说话了，停顿后自动识别');
+                      return;
+                    }
                     const body = await result.json().catch(() => null);
                     if (!result.ok) throw new Error(body?.error || '语音识别请求失败（HTTP ' + result.status + '）。');
                   },
@@ -524,6 +541,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
           {microphoneTestActive ? '停止试音' : '试一下麦克风'}
         </button>}
         {microphoneGain > 100 && <small className="assistant-video-call__silence-hint">增益过高可能使声音失真，正常音量建议使用 100%。</small>}
+        {(microphoneTestActive || phase === 'connected') && noiseStatus && <small>{noiseStatus}</small>}
         </div>
         </details>
         {(phase === 'connected' || microphoneTestActive) && <div className="assistant-video-call__mic-meter" data-phase={phase}>
