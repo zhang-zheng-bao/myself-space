@@ -1,6 +1,7 @@
 import "./assistant-video-call.css";
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
+import { watchAudioUpload } from './avatar-audio-health';
 
 type Rtc = {
   on(name: string, handler: (...args: any[]) => void): void;
@@ -10,7 +11,7 @@ type Rtc = {
   joinChannel(token: string, name: string): Promise<void>;
   leaveChannel(): Promise<void>;
   publishLocalAudioStream(enabled: boolean): Promise<void>;
-  switchMicrophone(deviceId: string): Promise<void>;
+  switchMicrophone(deviceId: string, track?: MediaStreamTrack): Promise<void>;
   setAudioConstraints(constraints: MediaTrackConstraints): Promise<void>;
   enableAudioVolumeIndication(interval: number): void;
   setRecordingVolume(volume: number): void;
@@ -127,6 +128,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
   const [microphoneGain, setMicrophoneGain] = useState(readStoredMicrophoneGain);
   const [microphoneTestActive, setMicrophoneTestActive] = useState(false);
   const [silenceHint, setSilenceHint] = useState(false);
+  const [speechStatus, setSpeechStatus] = useState('');
   const captionId = useRef(0);
   const captionBox = useRef<HTMLDivElement>(null);
   const microphoneIdRef = useRef(microphoneId);
@@ -313,26 +315,32 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     let failure = '';
     let remoteEnd = false;
     let mediaTimeout: number | undefined;
+    let callStream: MediaStream | undefined;
+    let recognitionTimeout: number | undefined;
+    let voicedSamples = 0;
     const element = video.current;
     const clearMediaTimeout = () => window.clearTimeout(mediaTimeout);
     element?.addEventListener('playing', clearMediaTimeout);
     phaseRef.current = 'connecting';
     mutedRef.current = false;
     setPhase('connecting'); setMessage(''); setMuted(false); setHasPicture(false); setCaptions([]); setMicLevel(0);
+    setSpeechStatus('正在连接麦克风…');
     const fail = (text: string) => { failure = text; controller.abort(); };
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前页面无法使用麦克风，请用 HTTPS 或本地浏览器打开。');
       const pendingMicrophoneTest = microphoneTestRequest.current;
       if (pendingMicrophoneTest) await pendingMicrophoneTest.catch(() => {});
       signal.throwIfAborted();
-      // Request permission before starting a billable session. The SDK owns the actual call track.
+      // Keep the permission-tested track and hand it to AliRTC, avoiding a second
+      // capture that can select another default device or fail silently inside the SDK.
       const [sdk] = await Promise.all([
         loadSdk(),
         navigator.mediaDevices.getUserMedia({
-          audio: { deviceId: selectedMicrophoneId ? { exact: selectedMicrophoneId } : undefined, echoCancellation: true },
+          audio: { deviceId: selectedMicrophoneId ? { exact: selectedMicrophoneId } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false,
         }).then(async stream => {
-          stream.getTracks().forEach(track => track.stop());
+          if (signal.aborted) { stream.getTracks().forEach(track => track.stop()); return; }
+          callStream = stream;
           await refreshMicrophones();
         }, error => {
           const name = (error as { name?: string } | null)?.name;
@@ -375,11 +383,23 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
               }
               continue;
             }
+            if (type === 'speech') {
+              window.clearTimeout(recognitionTimeout);
+              recognitionTimeout = undefined;
+              voicedSamples = 0;
+              setSpeechStatus('已识别到你说的话');
+              continue;
+            }
             if (type === 'ready' && !setup) {
               mediaTimeout = window.setTimeout(() => fail('接收通话画面超时，请稍后重试。'), 25_000);
               setup = (async () => {
                 engine = sdk.getInstance();
                 rtc.current = engine;
+                engine.on('occurError', (error: unknown) => {
+                  if (signal.aborted) return;
+                  const code = typeof error === 'number' ? error : (error as { code?: unknown })?.code;
+                  fail(`音视频服务发生错误${typeof code === 'number' ? `（${code}）` : ''}，请检查网络及麦克风后重试。`);
+                });
                 engine.on('videoSubscribeStateChanged', (userId: string, _previous: number, next: number) => {
                   const element = video.current;
                   if (signal.aborted || !element || !engine) return;
@@ -393,6 +413,12 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                   // AliRTC uses an empty userId for the actual local capture.
                   const local = levels.find(level => level.userId === '');
                   setMicLevel(Number.isFinite(local?.volume) ? Math.max(0, Math.min(100, local!.volume)) : 0);
+                  if ((local?.volume ?? 0) >= 2 && ++voicedSamples >= 15 && recognitionTimeout === undefined) {
+                    setSpeechStatus('检测到声音，等待云端识别…');
+                    recognitionTimeout = window.setTimeout(() => {
+                      if (!signal.aborted && !mutedRef.current) setSpeechStatus('声音已上传，但云端尚未返回识别结果，请检查后台语音服务配置。');
+                    }, 15_000);
+                  }
                 });
                 engine.on('bye', () => { if (!signal.aborted) fail('音视频连接已断开。'); });
                 await engine.setChannelProfile('communication');
@@ -405,8 +431,20 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                 await engine.setAudioConstraints({
                   ...(selectedMicrophoneId ? { deviceId: selectedMicrophoneId } : {}),
                   echoCancellation: true,
+                  noiseSuppression: true,
+                  autoGainControl: true,
                 });
                 signal.throwIfAborted();
+                const track = callStream?.getAudioTracks()[0];
+                if (!track || track.readyState !== 'live') throw new Error('麦克风音轨已失效，请重新发起通话。');
+                await engine.switchMicrophone(track.getSettings().deviceId || selectedMicrophoneId || 'default', track);
+                signal.throwIfAborted();
+                const reportUpload = watchAudioUpload(signal, fail, () => {
+                  phaseRef.current = 'connected';
+                  setPhase('connected');
+                  setSpeechStatus(previous => previous === '已识别到你说的话' ? previous : '声音正在上传，请说话，等待识别反馈');
+                });
+                engine.on('rtcLocalAudioStats', reportUpload);
                 engine.enableAudioVolumeIndication(200);
                 engine.setDefaultSubscribeAllRemoteAudioStreams(true);
                 engine.setDefaultSubscribeAllRemoteVideoStreams(true);
@@ -415,7 +453,6 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                 await engine.publishLocalAudioStream(true);
                 try { await engine.setRecordingVolume(selectedMicrophoneGain); }
                 catch { if (!signal.aborted) setMessage('调整麦克风增益失败，请重试。'); }
-                if (!signal.aborted) { phaseRef.current = 'connected'; setPhase('connected'); }
               })().catch(() => { if (!signal.aborted) fail('无法加入音视频通话，请检查网络和麦克风权限。'); });
             }
           }
@@ -427,7 +464,9 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
       if (!signal.aborted) failure = error instanceof Error && error.name !== 'TypeError' ? error.message : '通话连接已断开，请稍后重试。';
     } finally {
       controller.abort();
+      callStream?.getTracks().forEach(track => track.stop());
       window.clearTimeout(mediaTimeout);
+      window.clearTimeout(recognitionTimeout);
       element?.removeEventListener('playing', clearMediaTimeout);
       // Destroy the SDK instance even if joinChannel did not settle.
       if (engine) {
@@ -481,6 +520,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
       </div>}
     </div>
     {message && <p role="status" className="assistant-video-call__message">{message}</p>}
+    {phase !== 'idle' && <p role="status" className="assistant-video-call__message">{muted ? '麦克风已静音' : speechStatus}</p>}
     <div className="assistant-video-call__controls">
       {phase !== 'connecting' && <div className="assistant-video-call__mic-settings">
         <label htmlFor="assistant-call-mic-select">麦克风</label>

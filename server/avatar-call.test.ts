@@ -6,16 +6,16 @@ import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
-import { avatarCreateBody, parseAvatarSettings, registerAvatarCall, type AvatarCallSettings } from './avatar-call';
+import { avatarCreateBody, avatarHangupError, parseAvatarSettings, registerAvatarCall, type AvatarCallSettings } from './avatar-call';
 import { readToolSettings, writeToolSettings } from './tool-settings';
 
-test('captions setting controls transcription and must be boolean', () => {
+test('recognition acknowledgements remain enabled when captions are hidden', () => {
   const validSettings: AvatarCallSettings = {
     enabled: false, model: 'vidu-s2', persona: 'test', greeting: '', avatarId: 'avatar', imageUrl: '',
     voice: '', voiceProvider: 'qwen_omni', idleSeconds: 60, maxSeconds: 300, interruption: 'semantic',
     silenceMs: 400, temperature: 0.7, idleAction: false, personaEnhance: false, captions: true,
   };
-  assert.equal(avatarCreateBody({ ...validSettings, captions: false }).audio, undefined);
+  assert.equal(avatarCreateBody({ ...validSettings, captions: false }).audio.enable_transcription, true);
   assert.equal(avatarCreateBody({ ...validSettings, captions: true }).audio?.enable_transcription, true);
   assert.equal(parseAvatarSettings(validSettings)?.captions, true);
   const { captions: _captions, ...withoutCaptions } = validSettings;
@@ -23,7 +23,17 @@ test('captions setting controls transcription and must be boolean', () => {
   assert.equal(parseAvatarSettings({ ...validSettings, captions: 'yes' }), null);
 });
 
-test('admin can migrate the prompt and cloned voice; video session waits for cloud readiness and hangs up on disconnect', { timeout: 8000 }, async () => {
+test('cloud hangup failures are actionable without exposing arbitrary provider content', () => {
+  assert.equal(avatarHangupError('user_end'), undefined);
+  assert.match(avatarHangupError('credit_insufficient')!, /积分不足/);
+  assert.match(avatarHangupError('provider_closed')!, /语音服务已断开/);
+  assert.match(avatarHangupError('timeout')!, /等待语音超时/);
+  assert.doesNotMatch(avatarHangupError('secret-provider-payload')!, /secret-provider-payload/);
+  assert.equal(typeof avatarHangupError('__proto__'), 'string');
+});
+
+for (const showCaptions of [true, false]) {
+test(`video session acknowledges speech, respects captions=${showCaptions}, and hangs up on disconnect`, { timeout: 8000 }, async () => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'myspace-avatar-'));
   process.env.TOOL_SETTINGS_FILE = path.join(folder, 'test-settings.enc');
   process.env.TOOL_SETTINGS_SECRET = 'test-only-encryption-secret-32-characters';
@@ -117,17 +127,25 @@ test('admin can migrate the prompt and cloned voice; video session waits for clo
       audioUrl: 'https://example.com/voice.wav', name: 'new_voice', transcript: '', voiceProvider: 'qwen_omni',
     }) });
     assert.deepEqual(await clone.json(), { voice: 'new_voice' });
+    const currentSettings = readToolSettings();
+    currentSettings.avatarCall!.captions = showCaptions;
+    writeToolSettings(currentSettings);
     const response = await fetch(url + '/api/assistant/call', { method: 'POST', headers: admin, signal: controller.signal });
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
     let events = '';
-    while (!events.includes('"role":"assistant","text":"你好呀"') || !events.includes('"role":"user","text":"介绍一下你自己"')) {
+    while (!events.includes('"type":"speech"') || (showCaptions && !events.includes('"role":"user","text":"介绍一下你自己"'))) {
       const next = await reader.read();
       assert.equal(next.done, false);
       events += next.value;
     }
     assert.match(events, /"type":"ready"/);
-    assert.ok(events.includes('"type":"caption","data":{"role":"assistant","text":"你好呀"}'));
-    assert.ok(events.includes('"type":"caption","data":{"role":"user","text":"介绍一下你自己"}'));
+    assert.match(events, /"type":"speech","data":null/);
+    if (showCaptions) {
+      assert.ok(events.includes('"type":"caption","data":{"role":"assistant","text":"你好呀"}'));
+      assert.ok(events.includes('"type":"caption","data":{"role":"user","text":"介绍一下你自己"}'));
+    } else {
+      assert.doesNotMatch(events, /"type":"caption"|你好呀|介绍一下你自己/);
+    }
     assert.doesNotMatch(events, /vda_test_only|测试角色提示词/);
     assert.equal(calls.at(-1)?.body.avatar.persona, '测试角色提示词');
     assert.equal(calls.at(-1)?.body.avatar.voice, 'original_voice');
@@ -151,6 +169,7 @@ test('admin can migrate the prompt and cloned voice; video session waits for clo
     delete process.env.TOOL_SETTINGS_SECRET;
   }
 });
+}
 
 for (const ownCos of [true, false]) {
   test(`media URLs: ${ownCos ? 'own COS signatures are refreshed' : 'third-party query strings are preserved'}`, async () => {

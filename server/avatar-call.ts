@@ -56,7 +56,8 @@ export function avatarCreateBody(config: AvatarCallSettings) {
       idle_action: config.idleAction, persona_enhance: config.personaEnhance,
     },
     ...(config.model === 'vidu-s2' ? { voice_model: { provider: config.voiceProvider } } : {}),
-    ...(config.captions ? { audio: { enable_transcription: true } } : {}),
+    // Recognition acknowledgements stay available even when visible captions are off.
+    audio: { enable_transcription: true },
     vad: { type: config.interruption, silence_duration_ms: config.silenceMs },
     llm: { temperature: config.temperature },
     idle_timeout_seconds: config.idleSeconds,
@@ -64,6 +65,18 @@ export function avatarCreateBody(config: AvatarCallSettings) {
 }
 
 class ServiceError extends Error {}
+export function avatarHangupError(reason: unknown): string | undefined {
+  if (reason === 'user_end') return undefined;
+  const messages: Record<string, string> = {
+    timeout: '数字人等待语音超时，通话已结束。',
+    credit_insufficient: '数字人服务积分不足，通话已结束。',
+    audit_violation: '数字人服务因内容审核结束了通话。',
+    provider_closed: '云端语音服务已断开，请稍后重试。',
+    ai_output_closed: '云端语音输出中断，请稍后重试。',
+  };
+  return typeof reason === 'string' && Object.hasOwn(messages, reason)
+    ? messages[reason] : '数字人服务结束了通话，请检查服务状态后重试。';
+}
 async function provider(key: string, pathname: string, body?: unknown, signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(body ? 35_000 : 12_000);
   const response = await fetch(base + pathname, {
@@ -285,12 +298,13 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
             event('ready', rtc);
           } else if (ack.error_code === 'NOT_READY') retry = setTimeout(init, 2000);
           else finish('handshake_rejected', '数字人未能就绪，请检查后台配置。');
-        } else if (config.captions && readyAt && (message?.type === 9 || message?.type === 10)) {
+        } else if (readyAt && (message?.type === 9 || message?.type === 10)) {
           const content = message.payload?.text_msg?.content;
           if (typeof content === 'string' && content.trim()) {
-            event('caption', { role: message.type === 9 ? 'user' : 'assistant', text: content.trim().slice(0, 500) });
+            if (message.type === 9) event('speech');
+            if (config.captions) event('caption', { role: message.type === 9 ? 'user' : 'assistant', text: content.trim().slice(0, 500) });
           }
-        } else if (message?.type === 6) finish('remote_ended');
+        } else if (message?.type === 6) finish('remote_ended', avatarHangupError(message.payload?.hangup?.hangup_reason));
       });
       upstream.on('close', () => finish('connection_lost', '通话连接已断开。'));
       upstream.on('error', () => finish('connection_error', '暂时无法连接通话服务。'));
