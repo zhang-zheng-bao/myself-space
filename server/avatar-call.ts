@@ -464,7 +464,6 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                     // RMS above -40 dBFS indicates energy, including environmental noise.
                     if (sum >= (end - start) / 2 * 327.68 ** 2) {
                       activeBytes += end - start;
-                      turn.observeVoice((received - pcm.length + end) / 32);
                     }
                   }
                   if (remote && /^\d{1,3}$/.test(remote) && Number(remote) <= 100) remotePeak = Math.max(remotePeak ?? 0, Number(remote));
@@ -505,7 +504,9 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                       finals = segments.length;
                       for (const { segId, text, end } of segments) {
                         turn.final(segId, text, Date.now());
-                        if (Number.isFinite(end)) turn.observeVoice(end * 1000);
+                        // Only speech identified by ASR can extend the turn. Room noise
+                        // and loudspeaker echo can keep PCM energy high throughout a call.
+                        if (Number.isFinite(end)) turn.observeVoice(Math.min(forwarded / 32, end * 1000));
                       }
                       touchInput();
                     },
