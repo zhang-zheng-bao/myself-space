@@ -54,3 +54,17 @@ test('a time given as the entire answer is eventually submitted once', () => {
   assert.equal(turn.take(3000, 5100), '下午三点半。');
   assert.equal(turn.take(3300, 5200), undefined);
 });
+
+test('empty final releases only the matching partial without delaying or duplicating speech', () => {
+  const turn = new AvatarSpeechTurn();
+  turn.observeVoice(1000);
+  turn.final(0, '听到了', 1300);
+  turn.partial(1, 1310);
+  turn.partial(2, 1320);
+  assert.equal(turn.discardPartial(1), true);
+  assert.equal(turn.take(1400, 1400, 160, 0), undefined);
+  assert.equal(turn.discardPartial(2), true);
+  assert.equal(turn.take(1400, 1400, 160, 0), '听到了');
+  assert.equal(turn.discardPartial(2), false);
+  assert.equal(turn.take(1500, 1500, 160, 0), undefined);
+});

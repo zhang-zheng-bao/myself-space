@@ -618,6 +618,11 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                       endpoint.progress(bytes, frame);
                     },
                     isCancelled: () => done,
+                    onEmptyFinal(segId: number) {
+                      if (done || !turn.discardPartial(segId)) return;
+                      voiceLog('asr_partial_cleared', { session: id, segId });
+                      endpoint.evaluate();
+                    },
                     onPartial(segId: number) {
                       if (done) return;
                       if (component) interruptPlayback();

@@ -18,6 +18,10 @@ export class AvatarSpeechTurn {
     if (!this.committed.has(id)) { this.partials.set(id, now); this.revision++; }
   }
 
+  discardPartial(id: number) {
+    return this.partials.delete(id);
+  }
+
   final(id: number, text: string, now: number) {
     this.partials.delete(id);
     if (this.committed.has(id) || this.fragments.get(id) === text) return;

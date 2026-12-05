@@ -43,6 +43,7 @@ export class SmartTurnEndpoint {
     if (this.checked === this.turn.revision) { this.commit(3500, 0, 'incomplete_timeout'); return; }
     if (this.pending) return;
     this.pending = { revision: this.turn.revision, started: now };
+    this.log({ phase: 'inference_start', ...this.turn.timing(this.forwardedMs, now) });
     this.worker.postMessage(Buffer.concat(this.frames, this.size));
     this.timeout = setTimeout(() => this.fail('inference timeout'), 4000);
   }
@@ -53,7 +54,11 @@ export class SmartTurnEndpoint {
     const { revision, started } = this.pending;
     this.pending = undefined;
     if (!Number.isFinite(result.probability)) { this.fail(result.error || 'invalid prediction'); return; }
-    if (revision !== this.turn.revision) { this.evaluate(); return; }
+    if (revision !== this.turn.revision) {
+      this.log({ phase: 'inference_superseded', inferenceMs: Date.now() - started });
+      this.evaluate();
+      return;
+    }
     this.checked = revision;
     this.log({ probability: result.probability, inferenceMs: Date.now() - started });
     if (result.probability! > 0.5) this.commit(160, 0, 'complete');
