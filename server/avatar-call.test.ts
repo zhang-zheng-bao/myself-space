@@ -123,9 +123,13 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
     return Buffer.alloc(48000);
   });
   const settings = base + '/api/admin/assistant/call/settings';
+  const existing = readToolSettings();
+  existing.secrets.minimaxApiKey = 'test-tts';
+  writeToolSettings(existing);
   const defaults = await (await fetch(settings)).json();
+  assert.equal(defaults.minimaxConfigured, true);
   assert.equal((await fetch(settings, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...defaults, enabled: true, apiKey: 'vda_test', persona: '', avatarId: 'test', speechMode: mode, rtcAppId: 'test-rtc', rtcAppKey: 'test-key', minimaxVoice: 'voice', minimaxApiKey: 'test-tts', voiceProvider: 'doubao', greeting: '欢迎画画的访客' }),
+    body: JSON.stringify({ ...defaults, enabled: true, apiKey: 'vda_test', persona: '', avatarId: 'test', speechMode: mode, rtcAppId: 'test-rtc', rtcAppKey: 'test-key', minimaxVoice: 'voice', voiceProvider: 'doubao', greeting: '欢迎画画的访客' }),
   })).status, 200);
   const call = base + '/api/assistant/call';
   const response = await fetch(call, { method: 'POST', signal: controller.signal, headers: {

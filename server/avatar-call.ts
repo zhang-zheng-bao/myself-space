@@ -28,6 +28,7 @@ const defaults: AvatarCallSettings = {
 const base = 'https://api.vidu.cn';
 const adminPath = '/api/admin/assistant/call';
 const callPath = '/api/assistant/call';
+const minimaxKeyFrom = (settings: ReturnType<typeof readToolSettings>) => settings.secrets.minimaxApiKey || settings.secrets.avatarMinimaxKey;
 const keyFrom = (settings: ReturnType<typeof readToolSettings>) => settings.secrets.avatarCallApiKey || process.env.VIDU_API_KEY?.trim() || '';
 const current = (settings: ReturnType<typeof readToolSettings>) => ({ ...defaults, ...settings.avatarCall });
 const within = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -176,7 +177,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
   let busy = false;
   let lastCall = 0;
   let lastClone = 0;
-  const masked = (stored: ReturnType<typeof readToolSettings>) => ({ ...current(stored), rtcConfigured: !!stored.secrets.avatarRtcKey, minimaxConfigured: !!stored.secrets.avatarMinimaxKey, configured: Boolean(keyFrom(stored)) });
+  const masked = (stored: ReturnType<typeof readToolSettings>) => ({ ...current(stored), rtcConfigured: !!stored.secrets.avatarRtcKey, minimaxConfigured: !!minimaxKeyFrom(stored), configured: Boolean(keyFrom(stored)) });
   app.get(adminPath + '/settings', requireAdmin, (_req, res) => {
     res.set('Cache-Control', 'no-store');
     try { res.json(masked(readToolSettings())); }
@@ -201,7 +202,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
       if (req.body.rtcAppKey?.trim()) stored.secrets.avatarRtcKey = req.body.rtcAppKey.trim();
       if (req.body.minimaxApiKey?.trim()) stored.secrets.avatarMinimaxKey = req.body.minimaxApiKey.trim();
       const component = next.speechMode === 'minimax';
-      if (component && next.enabled && (!next.rtcAppId || !stored.secrets.avatarRtcKey || !stored.secrets.avatarMinimaxKey || !next.minimaxVoice || !avatarAgent(stored, 'config-check'))) {
+      if (component && next.enabled && (!next.rtcAppId || !stored.secrets.avatarRtcKey || !minimaxKeyFrom(stored) || !next.minimaxVoice || !avatarAgent(stored, 'config-check'))) {
         return res.status(400).json({ error: '请先配置 Dify Agent、MiniMax 密钥和音色，以及阿里云 RTC App ID 和 App Key。' });
       }
       if (key?.trim()) stored.secrets.avatarCallApiKey = key.trim();
@@ -306,7 +307,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
     const component = config.speechMode === 'minimax';
     const agentMode = component || config.speechMode === 'agent';
     const ask = agentMode ? avatarAgent(stored, 'avatar-' + id) : null;
-    if (component && (!ask || !config.rtcAppId || !stored.secrets.avatarRtcKey || !stored.secrets.avatarMinimaxKey || !config.minimaxVoice)) return res.status(400).json({ error: '组件版通话配置不完整。' });
+    if (component && (!ask || !config.rtcAppId || !stored.secrets.avatarRtcKey || !minimaxKeyFrom(stored) || !config.minimaxVoice)) return res.status(400).json({ error: '组件版通话配置不完整。' });
     if (!component && agentMode && (!ask || config.model !== 'vidu-s2' || config.voiceProvider !== 'doubao')) {
       return res.status(400).json({ error: '请配置所选 Agent 的密钥，并选择 S2 模型和豆包音色服务。' });
     }
@@ -483,7 +484,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                   generating = true;
                   clearTimeout(idle);
                   try {
-                    const audio = await synthesize(secrets.avatarMinimaxKey, config.minimaxModel!, config.minimaxVoice!, answer, abort.signal);
+                    const audio = await synthesize(minimaxKeyFrom(stored), config.minimaxModel!, config.minimaxVoice!, answer, abort.signal);
                     abort.signal.throwIfAborted();
                     signal(10, transcript(answer));
                     archive?.line('assistant', answer);

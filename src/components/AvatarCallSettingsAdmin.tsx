@@ -66,7 +66,6 @@ export default function AvatarCallSettingsAdmin() {
   const [baseline, setBaseline] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [rtcAppKey, setRtcAppKey] = useState('');
-  const [minimaxApiKey, setMinimaxApiKey] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [voices, setVoices] = useState<VoiceOption[]>([]);
@@ -89,7 +88,7 @@ export default function AvatarCallSettingsAdmin() {
     catch (error) { setStatus(error instanceof Error ? error.message : '操作失败，请重试。'); }
     finally { setBusy(false); }
   }
-  const dirty = Boolean(apiKey || minimaxApiKey || rtcAppKey) || JSON.stringify(config) !== baseline;
+  const dirty = Boolean(apiKey || rtcAppKey) || JSON.stringify(config) !== baseline;
   const component = config?.speechMode === 'minimax';
   const agentMode = component || config?.speechMode === 'agent';
   const nativeMode = (config?.speechMode ?? 'native') === 'native';
@@ -108,8 +107,8 @@ export default function AvatarCallSettingsAdmin() {
     }} onSubmit={event => {
       event.preventDefault();
       void perform(async () => {
-        const data = await request('/settings', json('PUT', { ...config, apiKey, minimaxApiKey, rtcAppKey }));
-        setConfig(data); setBaseline(JSON.stringify(data)); if (apiKey) { setVoices([]); setAvatars([]); } setApiKey(''); setRtcAppKey(''); setMinimaxApiKey(''); setStatus('已保存。');
+        const data = await request('/settings', json('PUT', { ...config, apiKey, rtcAppKey }));
+        setConfig(data); setBaseline(JSON.stringify(data)); if (apiKey) { setVoices([]); setAvatars([]); } setApiKey(''); setRtcAppKey(''); setStatus('已保存。');
       });
     }}>
       <fieldset disabled={busy} className="space-y-3 disabled:opacity-60">
@@ -138,11 +137,16 @@ export default function AvatarCallSettingsAdmin() {
         </label>
         {agentMode && <DifyAgentSettings />}
         {component && <details open className={group}>
-          <summary className={title}>MiniMax 音色与阿里云 RTC</summary>
+          <summary className={title}>MiniMax 语音合成</summary>
           <div className={fields}>
-            <label>MiniMax API Key<input className={input} type="password" autoComplete="new-password" value={minimaxApiKey} onChange={e => setMinimaxApiKey(e.target.value)} placeholder={config.minimaxConfigured ? '已配置，留空保留' : '填写数字人专用密钥'} /></label>
+            <p className="sm:col-span-2 text-sm">{config.minimaxConfigured ? 'MiniMax 密钥已配置' : '请在应用管理的「语音生成」中配置 MiniMax API Key'}</p>
             <label>合成模型<select className={input} value={config.minimaxModel} onChange={e => update('minimaxModel', e.target.value)}><option>speech-2.8-turbo</option><option>speech-2.8-hd</option></select></label>
             <label>MiniMax 音色 ID<input className={input} maxLength={256} value={config.minimaxVoice ?? ''} onChange={e => update('minimaxVoice', e.target.value)} /></label>
+          </div>
+        </details>}
+        {component && <details open className={group}>
+          <summary className={title}>阿里云 RTC</summary>
+          <div className={fields}>
             <label>阿里云 RTC App ID<input className={input} maxLength={128} value={config.rtcAppId ?? ''} onChange={e => update('rtcAppId', e.target.value)} /></label>
             <label>阿里云 RTC App Key<input className={input} type="password" autoComplete="new-password" value={rtcAppKey} onChange={e => setRtcAppKey(e.target.value)} placeholder={config.rtcConfigured ? '已配置，留空保留' : '填写 RTC 应用密钥'} /></label>
           </div>
