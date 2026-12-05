@@ -427,6 +427,8 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
         rtc = member('visitor');
         session = await transport.request(key, '/live/v1/external-lives', {
           ...(config.avatarId ? { avatar_id: config.avatarId } : { image_uri: imageUrl }),
+          action: { enabled: true },
+          persona: '面向镜头自然交流。倾听时神情专注，说话时表情与语气一致，手势适度。访客明确请求动作时配合，普通聊天时避免反复挥手。',
           rtc_info: { provider: 'artc', app_id: config.rtcAppId, channel_id: id, user_id: publisher.userId, token: publisher.token },
         }, abort.signal);
       } else {
@@ -468,7 +470,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
                 const transcript = (content: string) => ({ text_msg: { msg_id: randomUUID(), content, timestamp: Date.now() } });
                 if (component) {
                   interruptPlayback();
-                  signal(9, transcript(greeting ? '访客已接通' : text));
+                  signal(9, transcript(greeting ? '微笑着向镜头轻轻挥手打招呼' : text));
                 }
                 let answer: string | undefined;
                 if (ask) {
@@ -516,6 +518,7 @@ export function registerAvatarCall(app: Express, requireAdmin: RequestHandler, s
               let opening: Promise<void> | undefined;
               const greet = ask ? () => opening ??= sendTurn(
                 '视频通话刚接通，请以你的身份主动向访客问好，只输出可以直接说出口的一两句自然问候。'
+                + (component ? '\n本次视频通话中，访客的原话会同时交给数字人画面匹配动作。后续遇到挥手、站起来等请求，请自然回应，只说台词。你看不到画面执行结果，不要声称动作已经完成。' : '')
                 + (config.greeting ? '\n本次开场要求：' + config.greeting : ''), true) : undefined;
               sessions.set(id, { input, signal: abort.signal, processing: false, greet, send: async text => {
                 if (greet) await greet();

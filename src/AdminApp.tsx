@@ -4660,7 +4660,7 @@ export default function AdminApp() {
          */}
         <div className="admin-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3 md:px-5 md:py-4">
           <div className="mx-auto w-full max-w-4xl space-y-3.5">
-            {active === "toolSettings" && <AppSettingsAdmin />}
+            {active === "toolSettings" && <AppSettingsAdmin uploadFile={uploadMediaFile} />}
             {active === "modules" && (
               <>
                 <Section

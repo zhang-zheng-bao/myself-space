@@ -80,6 +80,7 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
   const spoken: string[] = [];
   const delivered = Promise.withResolvers<void>();
   const signals: number[] = [];
+  const actionInputs: string[] = [];
   let frames = 0;
   rtc.on('connection', socket => socket.on('message', (raw, binary) => {
     if (binary) {
@@ -91,6 +92,7 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
     }
     const msg = JSON.parse(raw.toString());
     signals.push(msg.type);
+    if (msg.type === 9) actionInputs.push(msg.payload.text_msg.content);
     assert.notEqual(msg.type, 99);
     if (msg.type === 1) socket.send(JSON.stringify({ type: 2, payload: { conn_init_ack: { success: true } } }));
     if (msg.type === 100) {
@@ -99,12 +101,14 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
       if (spoken.length === 3) delivered.resolve();
     }
   }));
-  const questions = ['我画什么好？', '从哪里开始？'];
+  const questions = ['请站起来', '不用站了，我们聊聊画画吧'];
   let turns = 0;
   registerAvatarCall(app, (_req, _res, next) => next(), null, {
     request: async (_key, _path, body) => {
       if (mode === 'minimax') {
         assert.equal(_path, '/live/v1/external-lives');
+        assert.deepEqual(body.action, { enabled: true });
+        assert.match(String(body.persona), /表情/);
         const { rtc_info } = body as { rtc_info: { user_id: string; token: string } };
         assert.equal(rtc_info.user_id, 'avatar');
         assert.equal(JSON.parse(Buffer.from(rtc_info.token, 'base64').toString()).appid, 'test-rtc');
@@ -158,6 +162,8 @@ for (const mode of ['agent', 'minimax'] as const) test(mode + ' greeting and two
   await readUntil(replies[2]);
   if (mode === 'minimax') {
     assert.ok(frames >= 3);
+    assert.deepEqual(actionInputs, ['微笑着向镜头轻轻挥手打招呼', ...questions]);
+    assert.match(queries[0].query, /匹配动作/);
     assert.deepEqual(signals.filter(type => [7, 9, 10].includes(type)), [9, 10, 7, 9, 10, 7, 9, 10]);
     const masked = await (await fetch(settings)).json();
     assert.equal(masked.minimaxConfigured && masked.rtcConfigured, true);

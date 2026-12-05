@@ -109,7 +109,9 @@ function DifyAgentSettings() {
   </details>;
 }
 
-export default function AvatarCallSettingsAdmin() {
+export type VoiceUploadProps = { uploadFile: (file: File, onUrl: (url: string) => void) => Promise<boolean> };
+
+export default function AvatarCallSettingsAdmin({ uploadFile }: VoiceUploadProps) {
   const [config, setConfig] = useState<Config | null>(null);
   const [baseline, setBaseline] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -283,6 +285,22 @@ export default function AvatarCallSettingsAdmin() {
           <summary className={title}>音色克隆</summary>
           <div className={fields}>
             <p className="sm:col-span-2 text-sm text-zinc-400">使用有授权的参考音频。已有音色可直接选择，无需重复克隆。</p>
+            <label className="sm:col-span-2 text-sm">上传本地参考音频<input className={input} type="file" accept="audio/*,.wav,.mp3,.m4a" onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (!file) return;
+              setAudioUrl('');
+              void perform(async () => {
+                if (!file.size) throw new Error('参考音频为空，请重新选择。');
+                let uploadedUrl = '';
+                const uploaded = await uploadFile(file, url => { uploadedUrl = url; });
+                if (!uploaded || !uploadedUrl) throw new Error('参考音频上传失败，请查看上传提示后重试。');
+                const address = new URL(uploadedUrl, window.location.origin);
+                if (address.protocol !== 'https:') throw new Error('文件已上传，请在下方填写 VIDU 可访问的公网 HTTPS 链接。');
+                setAudioUrl(address.href);
+                setStatus('上传已完成。请核对下方 HTTPS 链接后克隆音色。');
+              });
+            }} /></label>
             <label className="text-sm">参考音频 HTTPS 链接<input className={input} value={audioUrl} onChange={e => setAudioUrl(e.target.value)} placeholder="推荐 10–20 秒清晰人声" /></label>
             <label className="text-sm">新音色名<input className={input} maxLength={64} value={voiceName} onChange={e => setVoiceName(e.target.value)} placeholder="字母、数字、下划线" /></label>
             <label className="sm:col-span-2 text-sm">参考音频原文（可选）<textarea className={input} rows={2} maxLength={4096} value={transcript} onChange={e => setTranscript(e.target.value)} /></label>
