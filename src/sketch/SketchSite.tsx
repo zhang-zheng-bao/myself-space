@@ -123,7 +123,7 @@ export default function SketchSite(props: Props) {
     setEntering(true);
     setActiveSheet(0);
     const panel = panelRef.current;
-    if (panel && window.matchMedia("(min-width: 861px)").matches) panel.scrollTo({ top: 0, behavior: "instant" });
+    if (panel && window.matchMedia("(min-width: 821px)").matches) panel.scrollTo({ top: 0, behavior: "instant" });
     else window.scrollTo({ top: 0, behavior: "instant" });
     const frame = requestAnimationFrame(() => requestAnimationFrame(() => setEntering(false)));
     return () => cancelAnimationFrame(frame);
@@ -140,7 +140,7 @@ export default function SketchSite(props: Props) {
     const anchors = Array.from(panel.querySelectorAll(".sketch-sheet-anchor")) as HTMLElement[];
     if (!sheets.length || sheets.length !== anchors.length) return;
 
-    const mobile = window.matchMedia("(max-width: 860px)").matches;
+    const mobile = window.matchMedia("(max-width: 820px)").matches;
     const viewportHeight = mobile ? window.innerHeight : panel.clientHeight;
     const base = (mobile ? 68 : 92) - (mobile ? 0 : panel.getBoundingClientRect().top);
     sheets.forEach((sheet, index) => {
@@ -172,16 +172,16 @@ export default function SketchSite(props: Props) {
 
     update();
     const onResize = () => {
-      const height = window.matchMedia("(max-width: 860px)").matches ? window.innerHeight : panel.clientHeight;
+      const height = window.matchMedia("(max-width: 820px)").matches ? window.innerHeight : panel.clientHeight;
       sheets.forEach((sheet, index) => {
-        const top = Math.min(window.matchMedia("(max-width: 860px)").matches ? 68 + index * 8 : 92 + index * 8, height - sheet.offsetHeight - 18);
+        const top = Math.min(window.matchMedia("(max-width: 820px)").matches ? 68 + index * 8 : 92 + index * 8, height - sheet.offsetHeight - 18);
         sheet.style.top = `${top}px`;
         sheet.dataset.top = String(top);
       });
       update();
     };
     const onScroll = () => update();
-    const mobileQuery = window.matchMedia("(max-width: 860px)");
+    const mobileQuery = window.matchMedia("(max-width: 820px)");
     if (mobileQuery.matches) window.addEventListener("scroll", onScroll, { passive: true });
     else panel.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
