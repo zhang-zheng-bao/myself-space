@@ -1603,6 +1603,15 @@ html[data-site-theme="sketch"] .notes-reader .notes-image-scroll {
   background: var(--sketch-paper-deep);
 }
 
+html[data-site-theme="sketch"] .notes-reader .notes-zoom-select {
+  color-scheme: light;
+}
+
+html[data-site-theme="sketch"] .notes-reader .notes-zoom-select option {
+  color: var(--sketch-ink);
+  background: var(--sketch-paper);
+}
+
 html[data-site-theme="sketch"] .notes-reader .notes-image-scroll img {
   box-shadow:
     0 0 0 7px var(--sketch-paper),
