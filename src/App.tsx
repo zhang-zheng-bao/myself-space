@@ -2693,12 +2693,16 @@ export default function App() {
     return requested === 'ink' || requested === 'sketch' ? requested : 'original';
   });
   useEffect(() => {
-    const url = new URL(location.href);
-    if (url.searchParams.has('theme')) {
+    const url = new URL(window.location.href);
+    if (theme === 'original') {
       url.searchParams.delete('theme');
-      history.replaceState(null, '', url);
+    } else {
+      url.searchParams.set('theme', theme);
     }
-  }, []);
+    if (url.href !== window.location.href) {
+      window.history.replaceState(null, '', url);
+    }
+  }, [theme]);
   const [data, setData] = useState<PortfolioData>(normalizeData(emptyPortfolioData));
   const [portfolioConfigReady, setPortfolioConfigReady] = useState(false);
   const [portfolioReady, setPortfolioReady] = useState(false);
