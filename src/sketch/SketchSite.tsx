@@ -440,7 +440,7 @@ function SketchPage(props: Props & {
   }
 
   if (activeTab === "slides") {
-    const decks = data.profile.pageCopy?.slideList || [];
+    const decks = (data.profile.pageCopy?.slideList || []).filter((deck) => deck.pdfUrl || deck.fileUrl);
     return (
       <PageSheet number={String(pageIndex + 1).padStart(2, "0")} title={title} sub={page.sub} quote={pageCopy.slides}>
         <p className="sketch-lead sketch-page-copy">{zhText(pageCopy.slides)}</p>
