@@ -75,6 +75,16 @@ html[data-site-theme="sketch"] .sketch-modal-media-column {
   min-width: 0;
 }
 
+html[data-site-theme="sketch"] .sketch-modal-main-image-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  line-height: 0;
+}
+
 html[data-site-theme="sketch"] .sketch-modal-eyebrow {
   display: block;
   margin-bottom: 8px;

@@ -88,6 +88,7 @@ export default function SketchSite(props: Props) {
   const [entering, setEntering] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [selectedWork, setSelectedWork] = useState<{ work: Work; namespace: "works" | "poems" | "ai" } | null>(null);
+  const [workImagePreview, setWorkImagePreview] = useState<{ images: string[]; index: number; work: Work; namespace: "works" | "poems" | "ai" } | null>(null);
   const [selectedSlide, setSelectedSlide] = useState<SlideDeck | null>(null);
   const [treasureIndex, setTreasureIndex] = useState<number | null>(null);
   const transitionTimer = useRef<number | null>(null);
@@ -292,7 +293,20 @@ export default function SketchSite(props: Props) {
           work={selectedWork.work}
           namespace={selectedWork.namespace}
           onClose={() => setSelectedWork(null)}
+          imagePreviewOpen={Boolean(workImagePreview)}
+          onViewImages={(images, index) => setWorkImagePreview({ images, index, work: selectedWork.work, namespace: selectedWork.namespace })}
           {...props}
+        />
+      )}
+      {workImagePreview && (
+        <SketchImageLightbox
+          images={workImagePreview.images}
+          index={workImagePreview.index}
+          onChange={(index) => setWorkImagePreview((current) => current ? { ...current, index } : current)}
+          onClose={() => setWorkImagePreview(null)}
+          alt={zhText(workImagePreview.work.title)}
+          analyticsTitle={workImagePreview.work.title}
+          analyticsKey={props.contentIdentity(workImagePreview.namespace, workImagePreview.work)}
         />
       )}
       {selectedSlide && <SlidePlayer deck={selectedSlide} onClose={() => setSelectedSlide(null)} />}
@@ -905,19 +919,29 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
   );
 }
 
-function SketchWorkModal(props: Props & { work: Work; namespace: "works" | "poems" | "ai"; onClose: () => void }) {
-  const { work, namespace, onClose, zhText, categoryLabel, getWorkLinkMeta, contentIdentity, videoIdentity } = props;
+function SketchWorkModal(props: Props & {
+  work: Work;
+  namespace: "works" | "poems" | "ai";
+  onClose: () => void;
+  imagePreviewOpen: boolean;
+  onViewImages: (images: string[], index: number) => void;
+}) {
+  const { work, namespace, onClose, imagePreviewOpen, onViewImages, zhText, categoryLabel, getWorkLinkMeta, contentIdentity, videoIdentity } = props;
   const [imageIndex, setImageIndex] = useState(0);
+  const [showingVideo, setShowingVideo] = useState(Boolean(work.videoUrl));
   const images = work.images || [];
   const currentImage = images[imageIndex];
-  useEffect(() => setImageIndex(0), [work.id]);
+  useEffect(() => {
+    setImageIndex(0);
+    setShowingVideo(Boolean(work.videoUrl));
+  }, [work.id, work.videoUrl]);
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !imagePreviewOpen) onClose(); };
     document.addEventListener("keydown", key);
     return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", key); };
-  }, [onClose]);
+  }, [imagePreviewOpen, onClose]);
 
   return createPortal(
     <div className="sketch-work-modal" data-analytics-kind="work" data-analytics-key={contentIdentity(namespace, work)} data-analytics-title={work.title} role="dialog" aria-modal="true" aria-label={`作品详情：${zhText(work.title)}`}>
@@ -926,15 +950,17 @@ function SketchWorkModal(props: Props & { work: Work; namespace: "works" | "poem
         <div className="sketch-notebook-holes" aria-hidden="true"><i /><i /><i /><i /><i /></div>
         <button type="button" className="sketch-modal-close" onClick={onClose} aria-label="关闭"><X size={20} /></button>
         <div className="sketch-modal-media-column">
-          {work.videoUrl ? (
+          {work.videoUrl && showingVideo ? (
             <>
               <span className="sketch-modal-eyebrow">在线放映 / VIDEO PLAYER</span>
               <video data-analytics-key={videoIdentity(namespace, work)} data-analytics-title={work.title} src={work.videoUrl} poster={currentImage} controls playsInline />
             </>
           ) : currentImage ? (
-            <img className="sketch-modal-main-image" src={currentImage} alt={zhText(work.title)} referrerPolicy="no-referrer" />
+            <button type="button" className="sketch-modal-main-image-button" onClick={() => onViewImages(images, imageIndex)} aria-label={`放大查看${zhText(work.title)}图片`}>
+              <img className="sketch-modal-main-image" src={currentImage} alt={zhText(work.title)} referrerPolicy="no-referrer" />
+            </button>
           ) : <div className="sketch-modal-no-image"><Image size={38} /><span>暂无作品图片</span></div>}
-          {images.length > 1 && <div className="sketch-modal-thumbnails">{images.map((image, index) => <button type="button" key={`${image}-${index}`} aria-label={`查看第 ${index + 1} 张图片`} aria-current={imageIndex === index ? "true" : undefined} onClick={() => setImageIndex(index)}><img src={image} alt="" referrerPolicy="no-referrer" /></button>)}</div>}
+          {images.length > 0 && (work.videoUrl || images.length > 1) && <div className="sketch-modal-thumbnails">{images.map((image, index) => <button type="button" key={`${image}-${index}`} aria-label={`查看第 ${index + 1} 张图片`} aria-current={!showingVideo && imageIndex === index ? "true" : undefined} onClick={() => { setImageIndex(index); setShowingVideo(false); }}><img src={image} alt="" referrerPolicy="no-referrer" /></button>)}</div>}
         </div>
         <div className="sketch-modal-copy">
           <div className="sketch-modal-heading"><span className="sketch-stamp">{categoryLabel(work.category)}</span><small>PROJECT DETAIL</small></div>
@@ -967,7 +993,31 @@ function SketchWorkModal(props: Props & { work: Work; namespace: "works" | "poem
 
 function TreasureLightbox({ items, index, onChange, onClose, contentIdentity }: { items: TreasureItem[]; index: number; onChange: (index: number | null) => void; onClose: () => void; contentIdentity: Props["contentIdentity"] }) {
   const active = items[index];
-  const move = useCallback((step: number) => onChange((index + step + items.length) % items.length), [index, items.length, onChange]);
+  if (!active) return null;
+  return (
+    <SketchImageLightbox
+      images={items.map((item) => item.imageUrl)}
+      index={index}
+      onChange={(next) => onChange(next)}
+      onClose={onClose}
+      alt="珍藏图片"
+      analyticsTitle="珍藏图片"
+      analyticsKey={contentIdentity("treasures", active)}
+    />
+  );
+}
+
+function SketchImageLightbox({ images, index, onChange, onClose, alt, analyticsTitle, analyticsKey }: {
+  images: string[];
+  index: number;
+  onChange: (index: number) => void;
+  onClose: () => void;
+  alt: string;
+  analyticsTitle: string;
+  analyticsKey: string;
+}) {
+  const active = images[index];
+  const move = useCallback((step: number) => onChange((index + step + images.length) % images.length), [index, images.length, onChange]);
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -981,12 +1031,12 @@ function TreasureLightbox({ items, index, onChange, onClose, contentIdentity }: 
   }, [move, onClose]);
   if (!active) return null;
   return createPortal(
-    <div className="sketch-lightbox" data-analytics-kind="work" data-analytics-key={contentIdentity("treasures", active)} data-analytics-title="珍藏图片" role="dialog" aria-modal="true">
-      <button type="button" className="sketch-modal-backdrop" onClick={onClose} aria-label="关闭珍藏图片" />
+    <div className="sketch-lightbox" data-analytics-kind="work" data-analytics-key={analyticsKey} data-analytics-title={analyticsTitle} role="dialog" aria-modal="true">
+      <button type="button" className="sketch-modal-backdrop" onClick={onClose} aria-label={`关闭${alt}`} />
       <button type="button" className="sketch-modal-close" onClick={onClose} aria-label="关闭"><X size={20} /></button>
-      <button type="button" className="sketch-lightbox-arrow sketch-lightbox-arrow--prev" onClick={() => move(-1)} aria-label="上一张珍藏"><ChevronLeft size={28} /></button>
-      <figure className="sketch-lightbox-photo"><span className="sketch-tape sketch-card-tape" /><img src={active.imageUrl} alt={`珍藏图片 ${index + 1}`} referrerPolicy="no-referrer" /><figcaption>{String(index + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}</figcaption></figure>
-      <button type="button" className="sketch-lightbox-arrow sketch-lightbox-arrow--next" onClick={() => move(1)} aria-label="下一张珍藏"><ChevronRight size={28} /></button>
+      <button type="button" className="sketch-lightbox-arrow sketch-lightbox-arrow--prev" onClick={() => move(-1)} aria-label="上一张图片"><ChevronLeft size={28} /></button>
+      <figure className="sketch-lightbox-photo"><span className="sketch-tape sketch-card-tape" /><img src={active} alt={`${alt} ${index + 1}`} referrerPolicy="no-referrer" /><figcaption>{String(index + 1).padStart(2, "0")} / {String(images.length).padStart(2, "0")}</figcaption></figure>
+      <button type="button" className="sketch-lightbox-arrow sketch-lightbox-arrow--next" onClick={() => move(1)} aria-label="下一张图片"><ChevronRight size={28} /></button>
     </div>,
     document.body,
   );
