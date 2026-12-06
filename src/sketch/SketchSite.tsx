@@ -956,6 +956,7 @@ function SketchWorkModal(props: Props & {
   const { work, namespace, onClose, imagePreviewOpen, onViewImages, zhText, categoryLabel, getWorkLinkMeta, contentIdentity, videoIdentity } = props;
   const [imageIndex, setImageIndex] = useState(0);
   const [showingVideo, setShowingVideo] = useState(Boolean(work.videoUrl));
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const images = work.images || [];
   const currentImage = images[imageIndex];
   useEffect(() => {
@@ -963,6 +964,15 @@ function SketchWorkModal(props: Props & {
     setShowingVideo(Boolean(work.videoUrl));
   }, [work.id, work.videoUrl]);
   useBodyScrollLock();
+  useLayoutEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
+    closeButtonRef.current?.focus();
+    return () => {
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !imagePreviewOpen) onClose(); };
     document.addEventListener("keydown", key);
@@ -974,7 +984,7 @@ function SketchWorkModal(props: Props & {
       <button type="button" className="sketch-modal-backdrop" onClick={onClose} aria-label="关闭作品详情" />
       <article className="sketch-notebook">
         <div className="sketch-notebook-holes" aria-hidden="true"><i /><i /><i /><i /><i /></div>
-        <button type="button" className="sketch-modal-close" onClick={onClose} aria-label="关闭"><X size={20} /></button>
+        <button ref={closeButtonRef} type="button" className="sketch-modal-close" onClick={onClose} aria-label="关闭"><X size={20} /></button>
         <div className="sketch-modal-media-column">
           {work.videoUrl && (
             <>
@@ -1070,8 +1080,18 @@ function SketchImageLightbox({ images, index, onChange, onClose, alt, analyticsT
   analyticsKey: string;
 }) {
   const active = images[index];
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const move = useCallback((step: number) => onChange((index + step + images.length) % images.length), [index, images.length, onChange]);
   useBodyScrollLock();
+  useLayoutEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
+    closeButtonRef.current?.focus();
+    return () => {
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -1085,7 +1105,7 @@ function SketchImageLightbox({ images, index, onChange, onClose, alt, analyticsT
   return createPortal(
     <div className="sketch-lightbox" data-analytics-kind="work" data-analytics-key={analyticsKey} data-analytics-title={analyticsTitle} role="dialog" aria-modal="true">
       <button type="button" className="sketch-modal-backdrop" onClick={onClose} aria-label={`关闭${alt}`} />
-      <button type="button" className="sketch-modal-close" onClick={onClose} aria-label="关闭"><X size={20} /></button>
+      <button ref={closeButtonRef} type="button" className="sketch-modal-close" onClick={onClose} aria-label="关闭"><X size={20} /></button>
       <button type="button" className="sketch-lightbox-arrow sketch-lightbox-arrow--prev" onClick={() => move(-1)} aria-label="上一张图片"><ChevronLeft size={28} /></button>
       <figure className="sketch-lightbox-photo"><span className="sketch-tape sketch-card-tape" /><img src={active} alt={`${alt} ${index + 1}`} referrerPolicy="no-referrer" /><figcaption>{String(index + 1).padStart(2, "0")} / {String(images.length).padStart(2, "0")}</figcaption></figure>
       <button type="button" className="sketch-lightbox-arrow sketch-lightbox-arrow--next" onClick={() => move(1)} aria-label="下一张图片"><ChevronRight size={28} /></button>
