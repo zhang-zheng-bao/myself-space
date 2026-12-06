@@ -976,17 +976,44 @@ function SketchWorkModal(props: Props & {
         <div className="sketch-notebook-holes" aria-hidden="true"><i /><i /><i /><i /><i /></div>
         <button type="button" className="sketch-modal-close" onClick={onClose} aria-label="关闭"><X size={20} /></button>
         <div className="sketch-modal-media-column">
-          {work.videoUrl && showingVideo ? (
+          {work.videoUrl && (
             <>
-              <span className="sketch-modal-eyebrow">在线放映 / VIDEO PLAYER</span>
-              <video data-analytics-key={videoIdentity(namespace, work)} data-analytics-title={work.title} src={work.videoUrl} poster={currentImage} controls playsInline />
+              <span className="sketch-modal-eyebrow" hidden={!showingVideo}>在线放映 / VIDEO PLAYER</span>
+              <video hidden={!showingVideo} data-analytics-key={videoIdentity(namespace, work)} data-analytics-title={work.title} src={work.videoUrl} poster={currentImage} controls playsInline />
             </>
-          ) : currentImage ? (
+          )}
+          {!showingVideo && currentImage ? (
             <button type="button" className="sketch-modal-main-image-button" onClick={() => onViewImages(images, imageIndex)} aria-label={`放大查看${zhText(work.title)}图片`}>
               <img className="sketch-modal-main-image" src={currentImage} alt={zhText(work.title)} referrerPolicy="no-referrer" />
             </button>
-          ) : <div className="sketch-modal-no-image"><Image size={38} /><span>暂无作品图片</span></div>}
-          {images.length > 0 && (work.videoUrl || images.length > 1) && <div className="sketch-modal-thumbnails">{images.map((image, index) => <button type="button" key={`${image}-${index}`} aria-label={`查看第 ${index + 1} 张图片`} aria-current={!showingVideo && imageIndex === index ? "true" : undefined} onClick={() => { setImageIndex(index); setShowingVideo(false); }}><img src={image} alt="" referrerPolicy="no-referrer" /></button>)}</div>}
+          ) : !work.videoUrl && !currentImage ? <div className="sketch-modal-no-image"><Image size={38} /><span>暂无作品图片</span></div> : null}
+          {(work.videoUrl || images.length > 1) && (
+            <div className="sketch-modal-thumbnails">
+              {work.videoUrl && (
+                <button
+                  type="button"
+                  aria-label="查看视频"
+                  aria-current={showingVideo ? "true" : undefined}
+                  onClick={() => setShowingVideo(true)}
+                  style={{ display: "flex", width: "100%", aspectRatio: "16 / 9", alignItems: "center", justifyContent: "center", gap: 5, padding: 0, color: "#24302c", fontFamily: "inherit", fontSize: 12 }}
+                >
+                  <Play size={14} fill="currentColor" />
+                  视频
+                </button>
+              )}
+              {images.map((image, index) => (
+                <button
+                  type="button"
+                  key={`${image}-${index}`}
+                  aria-label={`查看第 ${index + 1} 张图片`}
+                  aria-current={!showingVideo && imageIndex === index ? "true" : undefined}
+                  onClick={() => { setImageIndex(index); setShowingVideo(false); }}
+                >
+                  <img src={image} alt="" referrerPolicy="no-referrer" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="sketch-modal-copy">
           <div className="sketch-modal-heading"><span className="sketch-stamp">{categoryLabel(work.category)}</span><small>PROJECT DETAIL</small></div>
