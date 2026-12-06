@@ -1604,10 +1604,10 @@ html[data-site-theme="sketch"] .notes-reader .notes-image-scroll {
 }
 
 html[data-site-theme="sketch"] .notes-reader .notes-image-scroll img {
-  border: 1px solid var(--sketch-line);
-  background: var(--sketch-card);
-  padding: 12px;
-  box-shadow: 0 6px 18px var(--sketch-shadow);
+  box-shadow:
+    0 0 0 7px var(--sketch-paper),
+    0 0 0 8px var(--sketch-line),
+    0 6px 18px var(--sketch-shadow);
 }
 
 html[data-site-theme="sketch"] .slide-player {
