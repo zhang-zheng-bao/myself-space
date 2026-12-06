@@ -408,6 +408,7 @@ function SketchPage(props: Props & {
     return (
       <PageSheet number={String(pageIndex + 1).padStart(2, "0")} title={title} sub={page.sub} quote={activeTab === "works" ? pageCopy.works : pageCopy.aiZone}>
         <WorkListing
+          key={activeTab}
           items={items}
           categories={activeTab === "works" ? workCategories.filter((item) => item.key !== "all") : []}
           categoryLabel={categoryLabel}
@@ -425,6 +426,7 @@ function SketchPage(props: Props & {
     return (
       <PageSheet number={String(pageIndex + 1).padStart(2, "0")} title={title} sub={page.sub} quote={pageCopy.cases}>
         <WorkListing
+          key={activeTab}
           items={items}
           categories={[]}
           categoryLabel={categoryLabel}
@@ -517,6 +519,7 @@ function highlightNumbers(text: string) {
 }
 
 function WorkListing({ items, categories, categoryLabel, isVideoWork, onSelect, emptyTitle, emptyDescription }: {
+  key?: string;
   items: Work[];
   categories: { key: string; label: string }[];
   categoryLabel: (category: string) => string;
