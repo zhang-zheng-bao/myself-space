@@ -956,6 +956,7 @@ function SketchWorkModal(props: Props & {
   const { work, namespace, onClose, imagePreviewOpen, onViewImages, zhText, categoryLabel, getWorkLinkMeta, contentIdentity, videoIdentity } = props;
   const [imageIndex, setImageIndex] = useState(0);
   const [showingVideo, setShowingVideo] = useState(Boolean(work.videoUrl));
+  const videoRef = useRef<HTMLVideoElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const images = work.images || [];
   const currentImage = images[imageIndex];
@@ -989,7 +990,7 @@ function SketchWorkModal(props: Props & {
           {work.videoUrl && (
             <>
               <span className="sketch-modal-eyebrow" hidden={!showingVideo}>在线放映 / VIDEO PLAYER</span>
-              <video hidden={!showingVideo} data-analytics-key={videoIdentity(namespace, work)} data-analytics-title={work.title} src={work.videoUrl} poster={currentImage} controls playsInline />
+              <video ref={videoRef} hidden={!showingVideo} data-analytics-key={videoIdentity(namespace, work)} data-analytics-title={work.title} src={work.videoUrl} poster={currentImage} controls playsInline />
             </>
           )}
           {!showingVideo && currentImage ? (
@@ -1017,7 +1018,7 @@ function SketchWorkModal(props: Props & {
                   key={`${image}-${index}`}
                   aria-label={`查看第 ${index + 1} 张图片`}
                   aria-current={!showingVideo && imageIndex === index ? "true" : undefined}
-                  onClick={() => { setImageIndex(index); setShowingVideo(false); }}
+                  onClick={() => { videoRef.current?.pause(); setImageIndex(index); setShowingVideo(false); }}
                 >
                   <img src={image} alt="" referrerPolicy="no-referrer" />
                 </button>
