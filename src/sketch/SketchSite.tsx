@@ -74,6 +74,29 @@ const formatTime = (seconds: number) => {
   return `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
 };
 
+let bodyScrollLockCount = 0;
+let bodyScrollLockOverflow = "";
+
+function useBodyScrollLock() {
+  useEffect(() => {
+    if (bodyScrollLockCount === 0) bodyScrollLockOverflow = document.body.style.overflow;
+    bodyScrollLockCount += 1;
+    document.body.style.overflow = "hidden";
+    return () => {
+      bodyScrollLockCount = Math.max(0, bodyScrollLockCount - 1);
+      if (bodyScrollLockCount === 0) {
+        document.body.style.overflow = bodyScrollLockOverflow;
+        bodyScrollLockOverflow = "";
+      }
+    };
+  }, []);
+}
+
+function SketchSlidePlayer({ deck, onClose }: { deck: SlideDeck; onClose: () => void }) {
+  useBodyScrollLock();
+  return <SlidePlayer deck={deck} onClose={onClose} lockBodyScroll={false} />;
+}
+
 export default function SketchSite(props: Props) {
   const {
     data, visibleNavItems, activeTab, onNavigate, sectionShown, heroMedia, themePicker, onDesk,
@@ -313,7 +336,7 @@ export default function SketchSite(props: Props) {
           analyticsKey={props.contentIdentity(workImagePreview.namespace, workImagePreview.work)}
         />
       )}
-      {selectedSlide && <SlidePlayer deck={selectedSlide} onClose={() => setSelectedSlide(null)} />}
+      {selectedSlide && <SketchSlidePlayer deck={selectedSlide} onClose={() => setSelectedSlide(null)} />}
       {treasureIndex !== null && (
         <TreasureLightbox items={data.treasures || []} index={treasureIndex} onChange={setTreasureIndex} onClose={() => setTreasureIndex(null)} contentIdentity={contentIdentity} />
       )}
@@ -939,12 +962,11 @@ function SketchWorkModal(props: Props & {
     setImageIndex(0);
     setShowingVideo(Boolean(work.videoUrl));
   }, [work.id, work.videoUrl]);
+  useBodyScrollLock();
   useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !imagePreviewOpen) onClose(); };
     document.addEventListener("keydown", key);
-    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", key); };
+    return () => { document.removeEventListener("keydown", key); };
   }, [imagePreviewOpen, onClose]);
 
   return createPortal(
@@ -1022,16 +1044,15 @@ function SketchImageLightbox({ images, index, onChange, onClose, alt, analyticsT
 }) {
   const active = images[index];
   const move = useCallback((step: number) => onChange((index + step + images.length) % images.length), [index, images.length, onChange]);
+  useBodyScrollLock();
   useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key === "ArrowLeft") move(-1);
       if (event.key === "ArrowRight") move(1);
     };
     document.addEventListener("keydown", key);
-    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", key); };
+    return () => { document.removeEventListener("keydown", key); };
   }, [move, onClose]);
   if (!active) return null;
   return createPortal(

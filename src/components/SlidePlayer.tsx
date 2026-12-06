@@ -128,7 +128,7 @@ async function createPptxRenderer(host: HTMLDivElement, url: string): Promise<Re
  * 有 PDF 就用 PDF（排版完全还原、翻页快）；只有 pptx 的老条目才退回 pptx-preview。
  * 翻页 / 键盘 / 全屏 / 自动播放这些交互两种后端共用。渲染库都按需动态 import，不进首屏包。
  */
-export default function SlidePlayer({ deck, onClose }: { deck: SlideDeck; onClose: () => void }) {
+export default function SlidePlayer({ deck, onClose, lockBodyScroll = true }: { deck: SlideDeck; onClose: () => void; lockBodyScroll?: boolean }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -275,10 +275,11 @@ export default function SlidePlayer({ deck, onClose }: { deck: SlideDeck; onClos
 
   // 弹层期间锁住页面滚动。
   useEffect(() => {
+    if (!lockBodyScroll) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = previous; };
-  }, []);
+  }, [lockBodyScroll]);
 
   // 点舞台左侧三分之一 = 上一页，其余 = 下一页（演示时最顺手的操作）。
   const onStageClick = (event: React.MouseEvent<HTMLDivElement>) => {
