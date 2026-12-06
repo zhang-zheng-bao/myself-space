@@ -1,0 +1,621 @@
+html[data-site-theme="sketch"] .sketch-work-modal,
+html[data-site-theme="sketch"] .sketch-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(30, 32, 28, .55);
+  backdrop-filter: blur(2px);
+}
+
+html[data-site-theme="sketch"] .sketch-notebook {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+  width: min(980px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 30px 34px 30px 64px;
+  background-color: #fdfbf6;
+  background-image:
+    repeating-linear-gradient(transparent 0 31px, #d7e1ea 31px 32px),
+    linear-gradient(90deg, transparent 46px, #e9a39b 46px 47.5px, transparent 47.5px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+  transform: rotate(-.6deg);
+  animation: sketch-notebook-drop .35s cubic-bezier(.2, .8, .3, 1.15);
+}
+
+@keyframes sketch-notebook-drop {
+  from { opacity: 0; transform: translateY(30px) rotate(-3deg); }
+}
+
+html[data-site-theme="sketch"] .sketch-notebook-holes {
+  position: absolute;
+  top: 30px;
+  bottom: 30px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+}
+
+html[data-site-theme="sketch"] .sketch-notebook-holes i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(30, 32, 28, .55);
+  box-shadow: inset 1px 1px 2px #000;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 5;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: #d9534a;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-media-column {
+  min-width: 0;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-main-image-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  line-height: 0;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  color: #77736a;
+  font-family: "Caveat", "LXGW WenKai", cursive;
+  font-size: 16px;
+  letter-spacing: .08em;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-media-column video,
+html[data-site-theme="sketch"] .sketch-modal-main-image,
+html[data-site-theme="sketch"] .sketch-modal-no-image {
+  width: 100%;
+  max-height: 58vh;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  border: 8px solid #fff;
+  background: #ebe4d4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+  transform: rotate(-1.2deg);
+}
+
+html[data-site-theme="sketch"] .sketch-modal-no-image {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  color: #77736a;
+  font-size: 14px;
+  text-align: center;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-thumbnails {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-thumbnails button {
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: #ebe4d4;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-thumbnails button[aria-current="true"] {
+  border-color: #d9534a;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-thumbnails img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-copy {
+  min-width: 0;
+  color: #24302c;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 12px;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-heading .sketch-stamp {
+  position: static;
+  flex: 0 0 auto;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-heading small {
+  color: #77736a;
+  font-family: "Caveat", cursive;
+  font-size: 14px;
+  letter-spacing: .08em;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-copy h2 {
+  margin: 0 0 12px;
+  color: #22302c;
+  font-size: 28px;
+  line-height: 1.45;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-copy h2.poetry,
+html[data-site-theme="sketch"] .sketch-modal-description.poetry {
+  text-align: center;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-description {
+  color: #34413c;
+  font-size: 16px;
+  line-height: 2;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-description p {
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-tags,
+html[data-site-theme="sketch"] .sketch-modal-links {
+  margin-top: 16px;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-tags > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-chip {
+  padding: 3px 10px;
+  border: 1px solid #77736a;
+  background: rgba(127, 220, 188, .3);
+  color: #22302c;
+  font-size: 13px;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-links > .sketch-modal-eyebrow {
+  margin-bottom: 0;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid #77736a;
+  background: #f3eee3;
+  color: #22302c;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+html[data-site-theme="sketch"] .sketch-modal-action:hover {
+  border-color: #d9534a;
+  background: rgba(127, 220, 188, .45);
+}
+
+html[data-site-theme="sketch"] .sketch-attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #cfc6b2;
+  background: rgba(243, 238, 227, .85);
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] .sketch-attachment-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: #34413c;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-site-theme="sketch"] .sketch-attachment > small {
+  color: #77736a;
+  font-family: "Caveat", cursive;
+  font-size: 13px;
+}
+
+html[data-site-theme="sketch"] .sketch-lightbox {
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  gap: 14px;
+}
+
+html[data-site-theme="sketch"] .sketch-lightbox-photo {
+  position: relative;
+  z-index: 1;
+  max-width: min(84vw, 1000px);
+  max-height: 86vh;
+  margin: 0;
+  padding: 14px 14px 42px;
+  background: #fdfbf6;
+  box-shadow: 0 18px 55px rgba(0, 0, 0, .35);
+  transform: rotate(-.8deg);
+}
+
+html[data-site-theme="sketch"] .sketch-lightbox-photo img {
+  max-width: 100%;
+  max-height: calc(86vh - 72px);
+  object-fit: contain;
+}
+
+html[data-site-theme="sketch"] .sketch-lightbox-photo figcaption {
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+  left: 0;
+  color: #77736a;
+  font-family: "Caveat", cursive;
+  font-size: 20px;
+  text-align: center;
+}
+
+html[data-site-theme="sketch"] .sketch-lightbox-arrow {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  color: #fdfbf6;
+}
+
+html[data-site-theme="sketch"] .sketch-lightbox .sketch-modal-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  color: #fdfbf6;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__panel,
+html[data-site-theme="sketch"] .shiba-assistant__greeting,
+html[data-site-theme="sketch"] .shiba-assistant__menu {
+  border-color: #cfc6b2 !important;
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+  box-shadow: 0 10px 28px rgba(34, 48, 44, .16) !important;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__header,
+html[data-site-theme="sketch"] .shiba-assistant__messages,
+html[data-site-theme="sketch"] .shiba-assistant__composer {
+  border-color: #cfc6b2 !important;
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__bubble {
+  border: 1px solid #cfc6b2 !important;
+  background: #f3eee3 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__message[data-role="user"] .shiba-assistant__bubble,
+html[data-site-theme="sketch"] .shiba-assistant__composer button {
+  background: #7fdcbc !important;
+  color: #14231f !important;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__panel :is(button, input, textarea, p, span, strong, small),
+html[data-site-theme="sketch"] .shiba-assistant__greeting :is(button, p, span) {
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__composer input {
+  border-color: #cfc6b2 !important;
+  background: #fffdf7 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .slide-player {
+  border-color: #cfc6b2 !important;
+  background: #f3eee3 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .slide-player__bar,
+html[data-site-theme="sketch"] .slide-player__foot {
+  border-color: #cfc6b2 !important;
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .slide-player :is(h1, h2, h3, p, span, a, button, select, label) {
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] .slide-player :is(.slide-player__btn, .slide-player__select) {
+  border-color: #cfc6b2 !important;
+  background: #f3eee3 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .slide-player__stage {
+  background: #ebe4d4 !important;
+}
+
+html[data-site-theme="sketch"] .slide-player__progress {
+  background: #cfc6b2 !important;
+}
+
+html[data-site-theme="sketch"] .slide-player__progress i {
+  background: #d9534a !important;
+}
+
+html[data-site-theme="sketch"] .notes-dialog,
+html[data-site-theme="sketch"] .notes-reader {
+  border-color: #cfc6b2 !important;
+  background: #f3eee3 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .notes-dialog::backdrop {
+  background: rgba(34, 48, 44, .58);
+}
+
+html[data-site-theme="sketch"] .notes-reader :is(header, .notes-controls, .notes-description, .notes-shortcuts) {
+  border-color: #cfc6b2 !important;
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .notes-reader :is(h2, p, span, button, select, summary, a) {
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] .notes-reader :is(button, summary) {
+  border-color: #cfc6b2 !important;
+  background: #f3eee3 !important;
+}
+
+html[data-site-theme="sketch"] .notes-reader .notes-menu {
+  border-color: #cfc6b2 !important;
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+  box-shadow: 0 10px 28px rgba(34, 48, 44, .2);
+}
+
+html[data-site-theme="sketch"] .notes-reader .notes-menu :is(button, a, small) {
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .notes-reader .notes-menu :is(button, a):hover {
+  background: #ebe4d4 !important;
+}
+
+html[data-site-theme="sketch"] .notes-reader :is(button, a, summary):focus-visible {
+  outline-color: #d9534a !important;
+}
+
+html[data-site-theme="sketch"] .notes-reader .notes-image-scroll {
+  background: #ebe4d4 !important;
+}
+
+html[data-site-theme="sketch"] .notes-reader .notes-zoom-select {
+  color-scheme: light !important;
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .notes-reader .notes-zoom-select option {
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .notes-reader .notes-image-scroll img {
+  padding: 0 !important;
+  border: 0 !important;
+  outline: 1px solid #cfc6b2;
+  outline-offset: 0;
+  box-shadow: 0 0 0 6px #fdfbf6, 0 2px 12px rgba(34, 48, 44, .16);
+}
+
+html[data-site-theme="sketch"] .sketch-poem-preview {
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] .sketch-poem-preview .sketch-poem-sheet {
+  border-color: #cfc6b2 !important;
+  background: #fdfbf6 !important;
+  color: #22302c !important;
+  box-shadow: 0 16px 40px rgba(34, 48, 44, .2);
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] {
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > button:first-child {
+  background: rgba(34, 48, 44, .58) !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > div:nth-child(2) {
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > div:nth-child(2) > div:nth-child(2) {
+  border-color: #cfc6b2 !important;
+  background-color: #fdfbf6 !important;
+  background-image:
+    repeating-linear-gradient(transparent 0 31px, #d7e1ea 31px 32px),
+    linear-gradient(90deg, transparent 46px, #e9a39b 46px 47.5px, transparent 47.5px) !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > div:nth-child(2) > div:nth-child(2) > div:first-child {
+  border-color: #cfc6b2 !important;
+  background: #ebe4d4 !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] :is(span, p, button) {
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > div:nth-child(2) > div:nth-child(2) img {
+  border: 6px solid #fff;
+  background: #ebe4d4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] {
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] > button:first-child {
+  background: rgba(34, 48, 44, .58) !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] > div:nth-child(2) {
+  border-color: #cfc6b2 !important;
+  background: #f3eee3 !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] > div:nth-child(2) > header {
+  border-color: #cfc6b2 !important;
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] :is(span, p, button, a) {
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] :is(button, a) {
+  border-color: #cfc6b2 !important;
+  background: #f3eee3 !important;
+}
+
+html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] iframe {
+  background: #fbf8f1 !important;
+}
+
+html[data-site-theme="sketch"] button[aria-label="关闭大图"] {
+  background: rgba(34, 48, 44, .58) !important;
+}
+
+html[data-site-theme="sketch"] button[aria-label="关闭大图"] + div {
+  color: #22302c;
+}
+
+html[data-site-theme="sketch"] button[aria-label="关闭大图"] + div > div:first-child {
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] button[aria-label="关闭大图"] + div > div:first-child > button[aria-label="关闭"] {
+  border-color: #cfc6b2 !important;
+  background: #fbf8f1 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] img[class*="max-h-[70vh]"] {
+  border: 8px solid #fff !important;
+  background: #ebe4d4;
+  box-shadow: 0 8px 24px rgba(34, 48, 44, .24);
+}
+
+html[data-site-theme="sketch"] button[aria-label="关闭大图"] + div > div:last-child button {
+  border-color: #cfc6b2 !important;
+  background: #fbf8f1 !important;
+}
+
+html[data-site-theme="sketch"] button[aria-label="关闭大图"] + div > div:last-child button[class*="border-emerald-400"] {
+  border-color: #d9534a !important;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__launcher {
+  border: 2px solid #cfc6b2 !important;
+  background: #7fdcbc !important;
+  box-shadow: 0 4px 12px rgba(34, 48, 44, .2) !important;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__suggestions button,
+html[data-site-theme="sketch"] .shiba-assistant__menu button {
+  border-color: #cfc6b2 !important;
+  background: #f3eee3 !important;
+  color: #22302c !important;
+}
+
+html[data-site-theme="sketch"] .shiba-assistant__suggestions button:hover,
+html[data-site-theme="sketch"] .shiba-assistant__menu button:hover {
+  background: rgba(127, 220, 188, .4) !important;
+}
+
+@media (max-width: 720px) {
+  html[data-site-theme="sketch"] .sketch-work-modal {
+    padding: 10px;
+  }
+
+  html[data-site-theme="sketch"] .sketch-notebook {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    max-height: 94vh;
+    padding: 24px 16px 22px 42px;
+    transform: none;
+  }
+
+  html[data-site-theme="sketch"] .sketch-notebook-holes {
+    left: 8px;
+  }
+
+  html[data-site-theme="sketch"] .sketch-modal-media-column video,
+  html[data-site-theme="sketch"] .sketch-modal-main-image,
+  html[data-site-theme="sketch"] .sketch-modal-no-image {
+    max-height: 38vh;
+  }
+
+  html[data-site-theme="sketch"] .sketch-lightbox {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    gap: 4px;
+    padding: 10px;
+  }
+
+  html[data-site-theme="sketch"] .sketch-lightbox-arrow {
+    width: 36px;
+  }
+}

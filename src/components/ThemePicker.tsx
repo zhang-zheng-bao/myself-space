@@ -1,17 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Layers, Feather, Monitor } from "lucide-react";
+import { Check, ChevronDown, Layers, Feather, Monitor, PenLine } from "lucide-react";
 import { coverThenSwitch } from "../themeTransition";
 import "./theme-picker.css";
 
-export type SiteTheme = "original" | "ink" | "desk";
+export type SiteTheme = "original" | "ink" | "sketch" | "desk";
 const allChoices = [
   { id: "original", label: "原主题", Icon: Layers, hidden: false },
+  { id: "sketch", label: "手绘", Icon: PenLine, hidden: false },
   // 染墨主题暂时不开放：只从菜单里隐藏，主题本身的代码保留。
   { id: "ink", label: "染墨", Icon: Feather, hidden: true },
   { id: "desk", label: "3D 桌面", Icon: Monitor, hidden: false },
 ] as const;
 
-export default function ThemePicker({ current, onChange }: { current: SiteTheme; onChange?: (theme: "original" | "ink") => void }) {
+export default function ThemePicker({ current, onChange }: { current: SiteTheme; onChange?: (theme: "original" | "ink" | "sketch") => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -32,7 +33,7 @@ export default function ThemePicker({ current, onChange }: { current: SiteTheme;
     if (next === current) return;
     const origin = trigger.current?.getBoundingClientRect() ?? null;
     if (next !== "desk" && onChange) { coverThenSwitch(next, origin, () => onChange(next), false); return; }
-    const target = next === "desk" ? "/desk" : next === "ink" ? "/?theme=ink" : "/";
+    const target = next === "desk" ? "/desk" : next === "ink" ? "/?theme=ink" : next === "sketch" ? "/?theme=sketch" : "/";
     coverThenSwitch(next, origin, () => {
       try { sessionStorage.setItem("tool-return-to", target); } catch {}
       window.location.assign(target);
