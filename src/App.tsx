@@ -1131,21 +1131,21 @@ function ImageLightbox({ images, index, onChange, onClose }: {
   const validIndex = usable.indexOf(current);
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] m-0 flex flex-col items-center justify-center gap-3 p-4 md:p-8">
+    <div className="sketch-image-lightbox fixed inset-0 z-[60] m-0 flex flex-col items-center justify-center gap-3 p-4 md:p-8">
       <button type="button" className="absolute inset-0 cursor-zoom-out bg-black/95 backdrop-blur-sm" onClick={onClose} aria-label="关闭大图" tabIndex={-1} />
-      <div className="relative z-10 flex max-h-full min-h-0 w-full flex-col items-center gap-3">
+      <div className="sketch-polaroid-stage relative z-10 flex max-h-full min-h-0 w-full flex-col items-center gap-3">
         <div className="flex w-full items-center justify-between gap-3">
           <span className="truncate font-mono text-[11px] text-zinc-400">
             第 {validIndex + 1} / {usable.length} 张
           </span>
-          <button type="button" onClick={onClose} className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-500 hover:text-white" aria-label="关闭">
+          <button type="button" onClick={onClose} className="sketch-modal-action inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-500 hover:text-white" aria-label="关闭">
             <X size={14} /> 关闭
           </button>
         </div>
         {failed ? (
           <p className="rounded-lg border border-amber-600/40 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">这张图加载失败，地址可能已失效。</p>
         ) : (
-          <img src={current} alt={zhText("图片大图预览")} referrerPolicy="no-referrer" onError={() => setFailed(true)} className="max-h-[70vh] w-auto max-w-full rounded-lg border border-zinc-700/70 object-contain" />
+          <img src={current} alt={zhText("图片大图预览")} referrerPolicy="no-referrer" onError={() => setFailed(true)} className="sketch-polaroid-media max-h-[70vh] w-auto max-w-full rounded-lg border border-zinc-700/70 object-contain" />
         )}
         {usable.length > 1 && (
           <div className="flex max-w-full flex-wrap justify-center gap-2">
@@ -1202,9 +1202,9 @@ function AttachmentPreviewModal({
   }, [onClose]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-2 md:p-6" role="dialog" aria-modal="true" aria-label={`预览 ${title}`}>
+    <div className="sketch-attachment-preview fixed inset-0 z-[60] flex items-center justify-center p-2 md:p-6" role="dialog" aria-modal="true" aria-label={`预览 ${title}`}>
       <button className="absolute inset-0 bg-black/92 backdrop-blur-md" onClick={onClose} aria-label="关闭预览" />
-      <div className="relative flex h-full max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+      <div className="sketch-attachment-preview__panel relative flex h-full max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 bg-zinc-950 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <FileText size={14} className="shrink-0 text-emerald-300/80" />
@@ -1212,10 +1212,10 @@ function AttachmentPreviewModal({
             <span className="min-w-0 truncate text-xs text-zinc-200" title={title}>{title}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <a href={downloadUrl} target="_blank" rel="noopener noreferrer" download className="inline-flex items-center gap-1 rounded border border-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-600 hover:text-white">
+            <a href={downloadUrl} target="_blank" rel="noopener noreferrer" download className="sketch-modal-action inline-flex items-center gap-1 rounded border border-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-600 hover:text-white">
               <Download size={11} /> 下载
             </a>
-            <button onClick={onClose} className="rounded-full border border-zinc-800 bg-zinc-900/80 p-1.5 text-zinc-300 hover:text-white" aria-label="关闭">
+            <button onClick={onClose} className="sketch-modal-action rounded-full border border-zinc-800 bg-zinc-900/80 p-1.5 text-zinc-300 hover:text-white" aria-label="关闭">
               <X size={15} />
             </button>
           </div>
@@ -1298,11 +1298,11 @@ function WorkModal({ work, onClose, namespace = "works" }: { work: Work; onClose
         </div>
         <div className="flex w-full flex-col p-6 md:w-1/2 md:p-8">
           <div>
-            <div className="mb-4 flex items-center space-x-3"><span className="rounded bg-zinc-900 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">{categoryLabel(work.category)}</span><span className="font-mono text-[10px] tracking-wider text-zinc-500">PROJECT DETAIL</span></div>
+            <div className="mb-4 flex items-center space-x-3"><span className="work-modal__chip rounded bg-zinc-900 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">{categoryLabel(work.category)}</span><span className="font-mono text-[10px] tracking-wider text-zinc-500">PROJECT DETAIL</span></div>
             <h2 className={`mb-4 font-serif text-2xl leading-relaxed tracking-tight text-white ${work.category === "poetry" ? "text-center" : ""}`}>{zhText(work.title)}</h2>
             <div className="mb-6">{work.category === "poetry" ? <PoetryDescription text={work.description} /> : <div className="space-y-4 text-sm leading-7 text-zinc-300 md:text-[15px]">{work.description.split("\n").map((para, i) => <p key={i}>{zhText(para)}</p>)}</div>}</div>
             <span className="mb-2 block font-mono text-[10px] uppercase tracking-widest text-emerald-300/80">技术与媒介 / Tags</span>
-            <div className="flex flex-wrap gap-1.5">{(work.tags || []).map((tag, idx) => <span key={idx} className="rounded border border-zinc-850 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300">{tag}</span>)}</div>
+            <div className="flex flex-wrap gap-1.5">{(work.tags || []).map((tag, idx) => <span key={idx} className="work-modal__chip rounded border border-zinc-850 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300">{tag}</span>)}</div>
           </div>
           {work.links && work.links.length > 0 && (
             <div className="mt-4 border-t border-zinc-900 pt-4">
@@ -1311,30 +1311,30 @@ function WorkModal({ work, onClose, namespace = "works" }: { work: Work; onClose
                 {work.links.map((link, idx) => {
                   const meta = getWorkLinkMeta(link);
                   if (!meta.isAttachment) {
-                    return <a key={idx} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit shrink-0 items-center space-x-1.5 whitespace-nowrap rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-700 hover:text-white"><span>{zhText(meta.label)}</span><ExternalLink size={12} className="text-zinc-400" /></a>;
+                    return <a key={idx} href={link.url} target="_blank" rel="noopener noreferrer" className="work-modal__action inline-flex w-fit shrink-0 items-center space-x-1.5 whitespace-nowrap rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-700 hover:text-white"><span>{zhText(meta.label)}</span><ExternalLink size={12} className="text-zinc-400" /></a>;
                   }
                   return (
                     /* 一行放下：文件名（可截断）+ 类型标签 + 预览/下载。
                        所以这里**不能** flex-wrap —— 一换行按钮就掉到第二行去。
                        文件名用 flex-1 + truncate 吃掉剩余空间（超 10 字省略），
                        按钮 shrink-0 保证不被压扁。 */
-                    <div key={idx} className="flex w-full items-center gap-2 rounded-lg border border-zinc-900 bg-zinc-950/80 px-3 py-2">
+                    <div key={idx} className="work-modal__attachment flex w-full items-center gap-2 rounded-lg border border-zinc-900 bg-zinc-950/80 px-3 py-2">
                       <FileText size={14} className="shrink-0 text-emerald-300/80" />
                       <span className="min-w-0 flex-1 truncate text-xs text-zinc-200" title={meta.displayName}>
                         {meta.displayName}
                       </span>
-                      {meta.ext && <span className="shrink-0 rounded border border-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-500">{meta.ext}</span>}
+                      {meta.ext && <span className="work-modal__chip shrink-0 rounded border border-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-500">{meta.ext}</span>}
                       <div className="flex shrink-0 items-center gap-2">
                         {meta.canPreview && (
                           <button
                             type="button"
                             onClick={() => setPreviewing({ src: meta.previewUrl, title: meta.label, downloadUrl: link.url })}
-                            className="inline-flex items-center gap-1 rounded border border-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-600 hover:text-white"
+                            className="work-modal__action inline-flex items-center gap-1 rounded border border-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-600 hover:text-white"
                           >
                             <ZoomIn size={11} /> 预览
                           </button>
                         )}
-                        <a href={link.url} target="_blank" rel="noopener noreferrer" download className="inline-flex items-center gap-1 rounded border border-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-600 hover:text-white"><Download size={11} /> 下载</a>
+                        <a href={link.url} target="_blank" rel="noopener noreferrer" download className="work-modal__action inline-flex items-center gap-1 rounded border border-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-600 hover:text-white"><Download size={11} /> 下载</a>
                       </div>
                     </div>
                   );
@@ -1839,7 +1839,7 @@ function resolveFloatingSentencesConfig(config: FloatingSentencesConfig | undefi
   };
 }
 
-function FloatingSentences({ config }: { config?: FloatingSentencesConfig }) {
+function FloatingSentences({ config, sketch = false }: { config?: FloatingSentencesConfig; sketch?: boolean }) {
   const [items, setItems] = useState<{ id: number; text: string; left: number; top: number; anim: string; dur: number; delay: number; opacity: number; fontSize: string; depth: number }[]>([]);
 
   const enabled = config?.enabled ?? true;
@@ -1874,20 +1874,21 @@ function FloatingSentences({ config }: { config?: FloatingSentencesConfig }) {
 
   if (!enabled) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 overflow-hidden select-none [mask-image:radial-gradient(circle_at_center,black_0%,black_72%,transparent_100%)]" style={{ zIndex: 11 }}>
+    <div className="floating-sentences pointer-events-none fixed inset-0 overflow-hidden select-none [mask-image:radial-gradient(circle_at_center,black_0%,black_72%,transparent_100%)]" style={{ zIndex: sketch ? 0 : 11 }}>
       {items.map((item) => (
         <span
           key={item.id}
-          className={`ambient-sentence absolute whitespace-nowrap px-3 py-1 font-serif tracking-wider text-[#f2c76a] drop-shadow-[0_0_10px_rgba(251,191,36,0.22)] ${borderEnabled ? "rounded-full border border-[#f2c76a]/20 bg-zinc-950/10 shadow-[0_0_18px_rgba(251,191,36,0.12)] backdrop-blur-[1px]" : "border-0 bg-transparent shadow-none"}`}
+          className={`ambient-sentence absolute whitespace-nowrap px-3 py-1 font-serif tracking-wider ${sketch ? "" : "text-[#f2c76a] drop-shadow-[0_0_10px_rgba(251,191,36,0.22)]"} ${sketch ? "border-0 bg-transparent shadow-none" : borderEnabled ? "rounded-full border border-[#f2c76a]/20 bg-zinc-950/10 shadow-[0_0_18px_rgba(251,191,36,0.12)] backdrop-blur-[1px]" : "border-0 bg-transparent shadow-none"}`}
           style={{
             left: `${item.left}%`,
             top: `${item.top}%`,
             animation: `${item.anim} ${item.dur}s ${item.delay}s infinite ease-in-out`,
             fontSize: item.fontSize,
-            opacity: item.opacity,
-            ["--ambient-opacity" as string]: item.opacity,
+            color: sketch ? (item.id % 3 === 0 ? "#d9534a" : "#77736a") : undefined,
+            opacity: sketch ? 0.16 : item.opacity,
+            ["--ambient-opacity" as string]: sketch ? 0.16 : item.opacity,
             ["--ambient-depth" as string]: item.depth,
-            textShadow: "0 0 14px rgba(251,191,36,0.24)",
+            textShadow: sketch ? "none" : "0 0 14px rgba(251,191,36,0.24)",
           }}
         >
           {item.text}
@@ -1933,11 +1934,11 @@ function TreasurePane({
 
 function TreasureModal({ item, onClose }: { item: TreasureItem; onClose: () => void }) {
   return (
-    <div data-analytics-kind="work" data-analytics-key={contentIdentity("treasures", item)} data-analytics-title="珍藏图片" className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-6">
+    <div data-analytics-kind="work" data-analytics-key={contentIdentity("treasures", item)} data-analytics-title="珍藏图片" className="sketch-treasure-modal fixed inset-0 z-50 flex items-center justify-center p-4 md:p-6">
       <button className="absolute inset-0 bg-black/92 backdrop-blur-md" onClick={onClose} aria-label="关闭图片" />
-      <div className="relative max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-        <button onClick={onClose} className="absolute right-4 top-4 z-10 rounded-full border border-zinc-800 bg-zinc-950/80 p-2 text-zinc-300 hover:text-white" aria-label="关闭"><X size={16} /></button>
-        <div className="max-h-[88vh] overflow-auto bg-black p-3"><img src={item.imageUrl} alt="珍藏" className="mx-auto max-h-none max-w-full rounded-lg object-contain" referrerPolicy="no-referrer" /></div>
+      <div className="sketch-modal-polaroid relative max-h-[92vh] w-full max-w-6xl overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+        <button onClick={onClose} className="sketch-modal-action absolute right-4 top-4 z-10 rounded-full border border-zinc-800 bg-zinc-950/80 p-2 text-zinc-300 hover:text-white" aria-label="关闭"><X size={16} /></button>
+        <div className="sketch-modal-media max-h-[88vh] overflow-auto bg-black p-3"><img src={item.imageUrl} alt="珍藏" className="mx-auto max-h-none max-w-full rounded-lg object-contain" referrerPolicy="no-referrer" /></div>
       </div>
     </div>
   );
@@ -2152,18 +2153,18 @@ function PoemPreviewModal({ poem, skin, onClose }: { poem: Poem; skin: PoemSlipS
   }, [onClose]);
 
   return createPortal(
-    <div data-analytics-kind="work" data-analytics-key={contentIdentity("poems", poem)} data-analytics-title={poem.title || "无题"} className="fixed inset-0 z-[70] m-0 flex items-center justify-center p-4 md:p-8" role="dialog" aria-modal="true" aria-label={`诗签预览：${poem.title || "无题"}`}>
+    <div data-analytics-kind="work" data-analytics-key={contentIdentity("poems", poem)} data-analytics-title={poem.title || "无题"} className="sketch-poem-preview fixed inset-0 z-[70] m-0 flex items-center justify-center p-4 md:p-8" role="dialog" aria-modal="true" aria-label={`诗签预览：${poem.title || "无题"}`}>
       <button type="button" className="absolute inset-0 cursor-zoom-out bg-black/92 backdrop-blur-md" onClick={onClose} aria-label="关闭诗签预览" tabIndex={-1} />
       <div className="relative z-10 flex max-h-full min-h-0 w-full max-w-3xl flex-col overflow-hidden">
         <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
           <span className={`truncate font-serif text-sm tracking-[0.2em] ${s.titleH}`}>{poem.title ? zhText(poem.title) : "无题"}</span>
-          <button type="button" onClick={onClose} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-500 hover:text-white" aria-label="关闭">
+          <button type="button" onClick={onClose} className="sketch-modal-action inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-500 hover:text-white" aria-label="关闭">
             <X size={14} /> 关闭
           </button>
         </div>
-        <div className={`min-h-0 flex-1 overflow-y-auto rounded-2xl border p-6 md:p-10 ${s.skin}`}>
+        <div className={`sketch-poem-sheet min-h-0 flex-1 overflow-y-auto rounded-2xl border p-6 md:p-10 ${s.skin}`}>
           {poem.imageUrl ? (
-            <div className="mb-8 overflow-hidden rounded-lg border border-zinc-800/60 bg-black">
+            <div className="sketch-modal-media mb-8 overflow-hidden rounded-lg border border-zinc-800/60 bg-black">
               <img src={poem.imageUrl} alt={poem.title ? zhText(poem.title) : "诗配图"} className="mx-auto max-h-[46vh] w-auto object-contain" referrerPolicy="no-referrer" />
             </div>
           ) : null}
@@ -2881,7 +2882,7 @@ export default function App() {
     {portfolioReady && <div data-theme={theme} data-analytics-page={siteEntered ? activeTab : undefined} data-analytics-title={navItems.find(item => item.key === activeTab)?.label} className="portfolio-site" inert={!siteEntered} aria-hidden={!siteEntered}>
       {theme === 'sketch' && <Suspense fallback={null}><SketchTheme activeTab={activeTab} /></Suspense>}
       {theme === 'ink' && <InkScenery />}
-      <FloatingSentences config={floatingSentencesConfig} />
+      <FloatingSentences config={floatingSentencesConfig} sketch={theme === 'sketch'} />
       <MobileViewingNotice />
 
       <header className="site-header">
@@ -2915,7 +2916,7 @@ export default function App() {
             </button>
           ))}
           <button type="button" data-track="navigation:mobile:desk" onClick={event => coverThenSwitch("desk", event.currentTarget.getBoundingClientRect(), () => window.location.assign("/desk"), true)}>
-            <span>3D桌面</span><small>探索我的桌面空间</small>
+            <span>3D桌面</span><small>{theme === 'sketch' ? "MY DESK" : "探索我的桌面空间"}</small>
           </button>
         </nav>
       )}
