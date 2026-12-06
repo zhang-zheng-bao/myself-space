@@ -142,7 +142,7 @@ export default function SketchSite(props: Props) {
 
     const mobile = window.matchMedia("(max-width: 860px)").matches;
     const viewportHeight = mobile ? window.innerHeight : panel.clientHeight;
-    const base = mobile ? 68 : 92;
+    const base = (mobile ? 68 : 92) - (mobile ? 0 : panel.getBoundingClientRect().top);
     sheets.forEach((sheet, index) => {
       const top = Math.min(base + index * 8, viewportHeight - sheet.offsetHeight - 18);
       sheet.style.top = `${top}px`;
@@ -249,8 +249,14 @@ export default function SketchSite(props: Props) {
             {data.profile.tagline ? <p className="sketch-tagline">{zhText(data.profile.tagline)}</p> : null}
             <p className="sketch-quote">{zhText(data.profile.quote)}</p>
             <div className="sketch-actions">
-              <button type="button" data-track="hero:view-portfolio" className="sketch-button sketch-button--primary" onClick={() => navigate("works")}><BookOpen size={21} />查看作品集<ArrowRight size={16} /></button>
-              {contactVisible && <button type="button" data-track="hero:contact" className="sketch-button" onClick={() => navigate("contact")}><Mail size={20} />联系我</button>}
+              <Rough shape="rect" seed={4} className="sketch-action-frame">
+                <button type="button" data-track="hero:view-portfolio" className="sketch-button sketch-button--primary" onClick={() => navigate("works")}><BookOpen size={21} />查看作品集<ArrowRight size={16} /></button>
+              </Rough>
+              {contactVisible && (
+                <Rough shape="rect" seed={9} className="sketch-action-frame">
+                  <button type="button" data-track="hero:contact" className="sketch-button" onClick={() => navigate("contact")}><Mail size={20} />联系我</button>
+                </Rough>
+              )}
             </div>
             <Cassette tracks={musicTracks} autoplay={musicAutoplay} onAutoplaySettled={onAutoplaySettled} zhText={zhText} />
           </div>
@@ -548,7 +554,7 @@ function WorkListing({ items, categories, categoryLabel, isVideoWork, onSelect, 
               <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1} aria-label="上一页"><ChevronLeft size={18} /></button>
               {Array.from({ length: pageCount }, (_, index) => index + 1).map((value) => (
                 <button type="button" key={value} aria-current={page === value ? "page" : undefined} onClick={() => setPage(value)}>
-                  {page === value ? <Rough shape="ellipse" seed={401 + value} stroke="#d9534a">{value}</Rough> : value}
+                {page === value ? <Rough shape="circle" seed={401 + value} stroke="#d9534a">{value}</Rough> : value}
                 </button>
               ))}
               <button type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page >= pageCount} aria-label="下一页"><ChevronRight size={18} /></button>
@@ -599,7 +605,7 @@ function TreasuresPage({ items, pageNumber, description, onSelect }: { items: Tr
           </button>
         ))}
       </div>
-      {pageCount > 1 && <nav className="sketch-pagination" aria-label="珍藏分页"><button type="button" onClick={() => setPage((n) => Math.max(1, n - 1))} disabled={page <= 1} aria-label="上一页"><ChevronLeft size={18} /></button>{Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => <button type="button" key={n} aria-current={page === n ? "page" : undefined} onClick={() => setPage(n)}>{page === n ? <Rough shape="ellipse" seed={601 + n} stroke="#d9534a">{n}</Rough> : n}</button>)}<button type="button" onClick={() => setPage((n) => Math.min(pageCount, n + 1))} disabled={page >= pageCount} aria-label="下一页"><ChevronRight size={18} /></button></nav>}
+      {pageCount > 1 && <nav className="sketch-pagination" aria-label="珍藏分页"><button type="button" onClick={() => setPage((n) => Math.max(1, n - 1))} disabled={page <= 1} aria-label="上一页"><ChevronLeft size={18} /></button>{Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => <button type="button" key={n} aria-current={page === n ? "page" : undefined} onClick={() => setPage(n)}>{page === n ? <Rough shape="circle" seed={601 + n} stroke="#d9534a">{n}</Rough> : n}</button>)}<button type="button" onClick={() => setPage((n) => Math.min(pageCount, n + 1))} disabled={page >= pageCount} aria-label="下一页"><ChevronRight size={18} /></button></nav>}
       {!items.length && <EmptyState title="暂无珍藏" description="珍藏图片将在发布后展示。" />}
     </PageSheet>
   );
@@ -638,9 +644,13 @@ function ContactPage({ data, number, description }: { data: PortfolioData; numbe
           const github = field.key === "github";
           const href = github ? (value.startsWith("http") ? value : `https://${value}`) : undefined;
           const content = <><span className="sketch-postage">{field.stamp}</span><strong>{field.label}</strong><small>{field.english}</small><span className="sketch-contact-value">{copied === field.key ? "已复制" : value}</span><span className="sketch-contact-hint">{github ? "打开链接 ↗" : copied === field.key ? "已复制" : "点击复制"}</span></>;
-          return github
-            ? <a key={field.key} className={`sketch-letter sketch-letter--${index % 2}`} href={href} target="_blank" rel="noopener noreferrer">{content}</a>
-            : <button type="button" key={field.key} className={`sketch-letter sketch-letter--${index % 2}`} onClick={() => void copy(field.key, value)}>{content}</button>;
+          return (
+            <Rough key={field.key} shape="rect" seed={801 + index} className={`sketch-letter-frame sketch-letter-frame--${index % 2}`}>
+              {github
+                ? <a className="sketch-letter" href={href} target="_blank" rel="noopener noreferrer">{content}</a>
+                : <button type="button" className="sketch-letter" onClick={() => void copy(field.key, value)}>{content}</button>}
+            </Rough>
+          );
         })}
       </div>
     </PageSheet>
@@ -658,23 +668,34 @@ function ToolboxPage({ number, description }: { number: string; description: str
       <p className="sketch-lead sketch-page-copy">{description} <span className="sketch-sticky">持续更新</span></p>
       <div className="sketch-tool-toolbar">
         <div className="sketch-tool-tabs" role="group" aria-label="工具分类">
-          {["全部工具", "媒体处理", "创作辅助"].map((item, index) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}><Rough shape="pill" seed={501 + index}>{item}{item === "全部工具" ? ` ${toolboxApps.length}` : ""}</Rough></button>)}
+          {["全部工具", "媒体处理", "创作辅助"].map((item, index) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}><Rough shape="pill" seed={501 + index} className="sketch-tool-chip">{item}{item === "全部工具" ? ` ${toolboxApps.length}` : ""}</Rough></button>)}
         </div>
-        <label className="sketch-tool-search"><Search size={17} /><input placeholder="搜索工具…" aria-label="搜索工具" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        <Rough shape="pill" seed={504} className="sketch-tool-search-frame">
+          <label className="sketch-tool-search"><Search size={17} /><input placeholder="搜索工具…" aria-label="搜索工具" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        </Rough>
       </div>
       <div className="sketch-subheading"><h3>精选应用</h3><span>推荐</span><small>把常用的工具放在这里</small></div>
       {filtered.length ? (
         <>
           <div className="sketch-tool-grid">
-            {filtered.map((app) => <a key={app.id} className="sketch-tool-card" href={toolUrl(app.href, "toolbox")}><span className="sketch-tool-logo"><img src="/tools/wanchuang/assets/clipharbor-logo.png" alt="" /></span><strong>{app.name}<small>预览版</small></strong><span>{app.tags.join(" · ")}</span><ChevronRight size={17} /></a>)}
-            {!query && category === "全部工具" && <div className="sketch-tool-card sketch-tool-card--coming"><span className="sketch-tool-logo"><span>＋</span></span><strong>更多工具</strong><span>陆续加入</span></div>}
+            {filtered.map((app, index) => (
+              <Rough key={app.id} shape="rect" seed={901 + index} className="sketch-tool-card-frame">
+                <a className="sketch-tool-card" href={toolUrl(app.href, "toolbox")}><strong>{app.name}<small>预览版</small></strong><span>{app.tags.join(" · ")}</span></a>
+              </Rough>
+            ))}
+            {!query && category === "全部工具" && (
+              <Rough shape="rect" seed={904} dash className="sketch-tool-card-frame">
+                <div className="sketch-tool-card sketch-tool-card--coming"><strong>＋ 更多工具</strong><span>陆续加入</span></div>
+              </Rough>
+            )}
           </div>
           <div className="sketch-subheading"><h3>探索工具能力</h3><small>一个工具，多种可能</small></div>
           <div className="sketch-tool-grid sketch-tool-grid--capabilities">
-            {toolboxCapabilities.map((item) => {
-              const Icon = item.icon;
-              return <a key={item.name} className="sketch-tool-card" href={toolUrl(`/tools/wanchuang/index.html?${item.target}`, "toolbox")}><span className="sketch-tool-logo"><Icon size={24} /></span><strong>{item.name}</strong><span>{item.detail}</span><ExternalLink size={15} /></a>;
-            })}
+            {toolboxCapabilities.map((item, index) => (
+              <Rough key={item.name} shape="rect" seed={1001 + index} className="sketch-tool-card-frame">
+                <a className="sketch-tool-card" href={toolUrl(`/tools/wanchuang/index.html?${item.target}`, "toolbox")}><strong>{item.name}</strong><span>{item.detail}</span></a>
+              </Rough>
+            ))}
           </div>
         </>
       ) : (
@@ -684,7 +705,7 @@ function ToolboxPage({ number, description }: { number: string; description: str
         ["01", "发现工具", "找到适合的创作工具"],
         ["02", "打开应用", "进入工作台预览"],
         ["03", "开始创作", "把灵感变成作品"],
-      ].map(([n, title, text]) => <li key={n}><em>{n}</em><strong>{title}</strong><small>{text}</small></li>)}</ol>
+      ].map(([n, title, text], index) => <li key={n}><Rough shape="underline" seed={1201 + index} className="sketch-step-frame"><span className="sketch-step-content"><em>{n}</em><strong>{title}</strong><small>{text}</small></span></Rough></li>)}</ol>
       <footer className="sketch-tool-foot"><span>独立开发，持续打磨</span><span>好用的工具，让想法走得更远。</span></footer>
     </PageSheet>
   );
@@ -832,6 +853,7 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
   }, [queueOpen]);
 
   return (
+    <Rough shape="rect" seed={12} className="sketch-cassette-outline">
     <div ref={playerRef} className={`sketch-cassette${playing ? " playing" : " paused"}`}>
       <audio
         ref={audioRef}
@@ -861,7 +883,7 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
       </div>
       <div className="sketch-cassette-controls">
         <button type="button" data-track="music:previous" aria-label="上一首" disabled={playlist.length <= 1} onClick={() => playIndex(trackIndex - 1)}><SkipBack size={15} /></button>
-        <button type="button" data-track="music:toggle" aria-label={playing ? "暂停音乐" : "播放音乐"} disabled={!currentTrack} onClick={() => void togglePlay()}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>
+        <button type="button" data-track="music:toggle" aria-label={playing ? "暂停音乐" : "播放音乐"} disabled={!currentTrack} onClick={() => void togglePlay()}><Rough shape="circle" seed={2} className="sketch-cassette-play">{playing ? <Pause size={18} /> : <Play size={18} />}</Rough></button>
         <button type="button" data-track="music:next" aria-label="下一首" disabled={playlist.length <= 1} onClick={() => playIndex(trackIndex + 1)}><SkipForward size={15} /></button>
         <button ref={queueButtonRef} type="button" data-track="music:queue" aria-label="音乐列表" aria-expanded={queueOpen} onClick={() => setQueueOpen((open) => !open)}><Headphones size={16} /></button>
       </div>
@@ -876,6 +898,7 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
         {!playlist.length && <p className="sketch-playlist-empty">暂无音乐</p>}
       </div>}
     </div>
+    </Rough>
   );
 }
 

@@ -377,6 +377,10 @@
   margin-top: 22px;
 }
 
+.sketch-action-frame {
+  display: inline-flex;
+}
+
 .sketch-button {
   position: relative;
   display: inline-flex;
@@ -412,9 +416,13 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  margin-top: 26px;
   padding: 12px 12px 12px 14px;
   background: var(--card);
+}
+
+.sketch-cassette-outline {
+  display: block;
+  margin-top: 26px;
 }
 
 .sketch-cassette audio {
@@ -511,6 +519,14 @@
 .sketch-cassette-controls button:disabled {
   cursor: not-allowed;
   opacity: .4;
+}
+
+.sketch-cassette-play {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
 }
 
 .sketch-autoplay-hint {
@@ -907,11 +923,15 @@
 }
 
 .sketch-filters > button {
+  padding: 0;
+}
+
+.sketch-filters .sketch-rough {
   padding: 6px 14px;
   font-size: 15px;
 }
 
-.sketch-filters > button[aria-pressed="true"] {
+.sketch-filters > button[aria-pressed="true"] .sketch-rough {
   background: var(--marker);
 }
 
@@ -1175,16 +1195,22 @@
 .sketch-letter {
   position: relative;
   display: flex;
+  width: 100%;
   min-width: 0;
   flex-direction: column;
   padding: 20px 22px 18px;
   background: var(--paper) !important;
   text-align: left;
-  transform: rotate(var(--letter-rotate, 0deg));
 }
 
-.sketch-letter--0 { --letter-rotate: -.8deg; }
-.sketch-letter--1 { --letter-rotate: .7deg; }
+.sketch-letter-frame {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.sketch-letter-frame--0 { transform: rotate(-.8deg); }
+.sketch-letter-frame--1 { transform: rotate(.7deg); }
 
 .sketch-letter strong {
   font-size: 19px;
@@ -1258,22 +1284,34 @@
 }
 
 .sketch-tool-tabs button {
-  padding: 7px 13px;
+  padding: 0;
   color: var(--ink);
 }
 
-.sketch-tool-tabs button[aria-pressed="true"] {
+.sketch-tool-tabs .sketch-tool-chip {
+  padding: 7px 13px;
+}
+
+.sketch-tool-tabs button[aria-pressed="true"] .sketch-tool-chip {
   background: var(--marker);
+}
+
+.sketch-tool-search-frame {
+  display: flex;
+  align-items: center;
+  width: 232px;
+  min-width: 0;
+  flex: 0 0 232px;
+  margin-left: auto;
+  padding: 8px 16px;
+  color: var(--pencil);
 }
 
 .sketch-tool-search {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 8px;
-  min-width: 200px;
-  margin-left: auto;
-  padding: 7px 14px;
-  color: var(--pencil);
 }
 
 .sketch-tool-search input {
@@ -1321,18 +1359,20 @@
 }
 
 .sketch-tool-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 12px;
+  display: block;
   min-width: 0;
   padding: 16px 18px;
   background: var(--paper) !important;
   text-align: left;
 }
 
+.sketch-tool-card-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .sketch-tool-card > strong {
-  grid-column: 2;
   display: block;
   font-size: 18px;
 }
@@ -1347,31 +1387,13 @@
   transform: rotate(-4deg);
 }
 
-.sketch-tool-card > span:nth-of-type(2) {
-  grid-column: 2;
+.sketch-tool-card > span {
+  display: block;
+  overflow: hidden;
   color: var(--pencil);
   font-size: 14px;
-}
-
-.sketch-tool-card > svg:last-child {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-}
-
-.sketch-tool-logo {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  color: var(--red);
-}
-
-.sketch-tool-logo img {
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sketch-tool-empty {
@@ -1410,7 +1432,6 @@
 }
 
 .sketch-tool-card--coming {
-  border: 1px dashed var(--pencil) !important;
   background: transparent !important;
 }
 
@@ -1428,8 +1449,17 @@
 }
 
 .sketch-steps li {
+  min-width: 0;
+}
+
+.sketch-step-frame {
+  display: block;
+  width: 100%;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--line);
+}
+
+.sketch-step-content {
+  display: block;
 }
 
 .sketch-steps em {
@@ -1440,12 +1470,12 @@
   font-style: normal;
 }
 
-.sketch-steps strong,
-.sketch-steps small {
-  display: block;
+.sketch-steps strong {
+  font-weight: 400;
 }
 
 .sketch-steps small {
+  display: block;
   margin-top: 4px;
   color: var(--pencil);
 }
@@ -1739,8 +1769,10 @@
     grid-template-columns: 1fr;
   }
 
-  .sketch-tool-search {
+  .sketch-tool-search-frame {
+    flex: 1 1 100%;
     width: 100%;
+    min-width: 0;
     margin-left: 0;
   }
 

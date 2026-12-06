@@ -26,6 +26,8 @@ export default function Rough({ children, shape, seed, fill, dash = false, class
     const root = rootRef.current;
     const frame = frameRef.current;
     if (!root || !frame) return;
+    let active = true;
+    let redrawFrame = 0;
 
     const draw = () => {
       const width = root.getBoundingClientRect().width;
@@ -97,10 +99,31 @@ export default function Rough({ children, shape, seed, fill, dash = false, class
       frame.appendChild(outline);
     };
 
+    const scheduleDraw = () => {
+      cancelAnimationFrame(redrawFrame);
+      redrawFrame = requestAnimationFrame(() => {
+        if (!active) return;
+        drawnSize.current = "";
+        draw();
+      });
+    };
+    const page = root.closest(".sketch-content");
+    const onPageMotionEnd = (event: Event) => {
+      if (event.target === page) scheduleDraw();
+    };
     const observer = new ResizeObserver(draw);
     observer.observe(root);
+    page?.addEventListener("transitionend", onPageMotionEnd);
+    page?.addEventListener("animationend", onPageMotionEnd);
+    void document.fonts?.ready.then(scheduleDraw);
     draw();
-    return () => observer.disconnect();
+    return () => {
+      active = false;
+      cancelAnimationFrame(redrawFrame);
+      observer.disconnect();
+      page?.removeEventListener("transitionend", onPageMotionEnd);
+      page?.removeEventListener("animationend", onPageMotionEnd);
+    };
   }, [dash, fill, seed, shape, stroke]);
 
   return (
