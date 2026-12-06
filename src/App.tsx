@@ -1441,7 +1441,7 @@ function FilterRail({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   return (
-    <div className="flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-zinc-900 bg-zinc-950/80 p-1.5">
+    <div className="filter-rail flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-zinc-900 bg-zinc-950/80 p-1.5">
       <button
         type="button"
         className="flex w-full items-center justify-between rounded border border-transparent px-2.5 py-1.5 text-left text-[11px] font-medium tracking-wide text-zinc-300 md:hidden"
@@ -1455,6 +1455,7 @@ function FilterRail({
       <button
         type="button"
         onClick={onAll}
+        aria-pressed={allActive}
         className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1.5 text-[11px] font-medium tracking-wide ${allActive ? "border-zinc-700 bg-zinc-900 text-white" : "border-transparent text-zinc-300 hover:text-white"}`}
       >
         全部
@@ -1464,6 +1465,7 @@ function FilterRail({
           <button
             key={item.key}
             onClick={item.onSelect}
+            aria-pressed={item.active}
             className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1.5 text-[11px] font-medium tracking-wide transition-colors ${item.active ? "border-zinc-700 bg-zinc-900 text-white" : "border-transparent text-zinc-300 hover:text-white"}`}
           >
             {item.label}
@@ -1526,7 +1528,7 @@ function Pagination({
     "inline-flex h-8 min-w-8 items-center justify-center rounded border border-zinc-800 px-2 font-mono text-xs text-zinc-300 transition-colors hover:border-zinc-600 hover:text-white disabled:cursor-not-allowed disabled:border-zinc-900 disabled:text-zinc-700 disabled:hover:border-zinc-900";
 
   return (
-    <nav className="flex flex-wrap items-center justify-center gap-1.5 pt-6" aria-label="分页">
+    <nav className="portfolio-pagination flex flex-wrap items-center justify-center gap-1.5 pt-6" aria-label="分页">
       <button type="button" onClick={() => go(page - 1)} disabled={page <= 1} className={arrowClass} aria-label="上一页">
         上一页
       </button>
@@ -2349,7 +2351,7 @@ function SlidesPane({ items, description = defaultPageCopy.slides }: { items: Sl
                 onClick={() => setPlaying(deck)}
                 onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPlaying(deck); } }}
                 aria-label={`演示：${deck.title || "未命名演示"}`}
-                className="work-card group flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border border-zinc-900 bg-zinc-950/60 transition-all duration-500 hover:border-zinc-700 hover:bg-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+                className="work-card sketch-slide-card group flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border border-zinc-900 bg-zinc-950/60 transition-all duration-500 hover:border-zinc-700 hover:bg-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
               >
                 <div className="work-card__media relative aspect-video overflow-hidden bg-zinc-950/60 shadow-inner">
                   {deck.cover ? (
@@ -2431,7 +2433,7 @@ function ContactPane({ data }: { data: PortfolioData }) {
     { label: "手机号码 / Phone", value: contact.phone, icon: <Phone size={18} />, color: "text-rose-300" },
     { label: "GitHub", value: contact.github, icon: <Github size={18} />, color: "text-zinc-200" },
   ].filter((item) => item.value);
-  return <div className="space-y-8"><div><span className="mb-1 block font-mono text-xs uppercase tracking-widest text-emerald-300/80">有缘相识，留笔通信 / INK STATION CONTACT</span><p className="mt-3 text-[15px] leading-8 text-zinc-300">{zhText(pageCopy.contact)}</p></div><div className="grid gap-6 pt-2 md:grid-cols-2">{cards.map((card) => <a key={card.label} href={card.label === "GitHub" ? card.value : undefined} target={card.label === "GitHub" ? "_blank" : undefined} rel="noopener noreferrer" className="group flex flex-col justify-between space-y-4 rounded-xl border border-zinc-900 bg-zinc-950/60 p-5 transition-all duration-300 hover:border-zinc-800 hover:bg-zinc-950"><div className="flex items-center space-x-3"><span className={`rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 ${card.color} transition-transform duration-300 group-hover:scale-105`}>{card.icon}</span><div><h4 className="font-serif text-base font-bold tracking-wider text-white">{card.label}</h4><p className="mt-0.5 font-mono text-[10px] uppercase text-zinc-500">Contact Channel</p></div></div><span className="break-all font-mono text-base font-medium tracking-wide text-white">{card.value}</span></a>)}</div></div>;
+  return <div className="contact-pane space-y-8"><div><span className="mb-1 block font-mono text-xs uppercase tracking-widest text-emerald-300/80">有缘相识，留笔通信 / INK STATION CONTACT</span><p className="mt-3 text-[15px] leading-8 text-zinc-300">{zhText(pageCopy.contact)}</p></div><div className="grid gap-6 pt-2 md:grid-cols-2">{cards.map((card) => <a key={card.label} href={card.label === "GitHub" ? card.value : undefined} target={card.label === "GitHub" ? "_blank" : undefined} rel="noopener noreferrer" className="contact-card group flex flex-col justify-between space-y-4 rounded-xl border border-zinc-900 bg-zinc-950/60 p-5 transition-all duration-300 hover:border-zinc-800 hover:bg-zinc-950"><div className="flex items-center space-x-3"><span className={`rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 ${card.color} transition-transform duration-300 group-hover:scale-105`}>{card.icon}</span><div><h4 className="font-serif text-base font-bold tracking-wider text-white">{card.label}</h4><p className="mt-0.5 font-mono text-[10px] uppercase text-zinc-500">Contact Channel</p></div></div><span className="break-all font-mono text-base font-medium tracking-wide text-white">{card.value}</span></a>)}</div></div>;
 }
 
 
@@ -2679,12 +2681,16 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
 }
 
 const DeskApp = lazy(() => import("./desk/DeskApp"));
+const SketchTheme = lazy(() => import("./components/SketchTheme"));
 
 export default function App() {
   if (window.location.pathname.startsWith("/admin")) { dismissBootLoader(false); return <AdminApp />; }
   if (window.location.pathname.startsWith("/desk")) return <Suspense fallback={null}><DeskApp /></Suspense>;
-  // 默认原主题；允许从桌面的主题菜单直接进入染墨。
-  const [theme, setTheme] = useState<'original' | 'ink'>(() => new URLSearchParams(location.search).get('theme') === 'ink' ? 'ink' : 'original');
+  // 默认原主题；允许从桌面的主题菜单直接进入其他主题。
+  const [theme, setTheme] = useState<'original' | 'ink' | 'sketch'>(() => {
+    const requested = new URLSearchParams(location.search).get('theme');
+    return requested === 'ink' || requested === 'sketch' ? requested : 'original';
+  });
   useEffect(() => {
     const url = new URL(location.href);
     if (url.searchParams.has('theme')) {
@@ -2816,6 +2822,11 @@ export default function App() {
   // 把主题同步到 <html> 上，弹窗的染墨样式才能命中。
   useEffect(() => {
     document.documentElement.dataset.siteTheme = theme;
+    if (theme === "sketch") document.documentElement.dataset.veil = "sketch";
+    else delete document.documentElement.dataset.veil;
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColor && theme === "sketch") themeColor.content = "#f3eee3";
+    else if (themeColor && theme !== "sketch") themeColor.content = "#05090b";
     return () => { delete document.documentElement.dataset.siteTheme; };
   }, [theme]);
 
@@ -2851,6 +2862,8 @@ export default function App() {
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
   }, [data.profile.pageCopy]);
   const sectionShown = (key: SectionKey) => isSectionVisible(data.profile.pageCopy, key);
+  const activeVisiblePage = Math.max(0, visibleNavItems.findIndex((item) => item.key === activeTab));
+  const sketchPageCount = `${String(activeVisiblePage + 1).padStart(2, "0")} / ${String(visibleNavItems.length).padStart(2, "0")}`;
 
   // 「自我介绍」也能被后台关掉之后，activeTab 的初值 "intro" 就可能指向一个已隐藏的
   // 栏目 —— 那时既没有它的导航项，页面也不该留着它的内容。所以这里兜一下：
@@ -2866,6 +2879,7 @@ export default function App() {
     <>
     {portfolioConfigReady && entranceAnimationEnabled && !returningFromTool && <EntranceCinematic ready={portfolioReady} soundReady={!data.profile.musicAutoplay || !(data.musicTracks || []).some(track => track.audioUrl) || musicSettled} musicLeadSeconds={data.profile.pageCopy?.musicLeadSeconds ?? 3} onMusicEntry={beginMusicEntry} onEntered={completeEntrance} />}
     {portfolioReady && <div data-theme={theme} data-analytics-page={siteEntered ? activeTab : undefined} data-analytics-title={navItems.find(item => item.key === activeTab)?.label} className="portfolio-site" inert={!siteEntered} aria-hidden={!siteEntered}>
+      {theme === 'sketch' && <Suspense fallback={null}><SketchTheme activeTab={activeTab} /></Suspense>}
       {theme === 'ink' && <InkScenery />}
       <FloatingSentences config={floatingSentencesConfig} />
       <MobileViewingNotice />
@@ -2909,11 +2923,14 @@ export default function App() {
       <main className="portfolio-layout">
         <aside className="hero-panel">
           {theme === 'ink' ? <InkCharacter section={activeTab} /> : <HeroArt />}
+          {theme === 'sketch' && <span className="sketch-page-counter">{sketchPageCount}</span>}
           <span className="hero-panel__veil" />
-          {theme !== 'ink' && <DynamicParticles />}
-          {theme === 'ink'
-            ? <div className="hero-panel__aside" aria-hidden="true">HUMAN <i>×</i> AI <i>×</i> CREATIVE</div>
-            : <div className="hero-panel__aside" aria-hidden="true">HUMAN<br />×<br />AI<br />×<br />CREATIVE<br />×<br />A BETTER<br />TOMORROW</div>}
+          {theme !== 'ink' && theme !== 'sketch' && <DynamicParticles />}
+          {theme === 'sketch'
+            ? <div className="hero-panel__aside sketch-hero-note" aria-hidden="true">它会说话，<br />右下角找它<svg viewBox="0 0 90 48"><path d="M86 3C65 5 43 13 10 42m0 0 5-17m-5 17 17-7" /></svg></div>
+            : theme === 'ink'
+              ? <div className="hero-panel__aside" aria-hidden="true">HUMAN <i>×</i> AI <i>×</i> CREATIVE</div>
+              : <div className="hero-panel__aside" aria-hidden="true">HUMAN<br />×<br />AI<br />×<br />CREATIVE<br />×<br />A BETTER<br />TOMORROW</div>}
           <div className="hero-panel__copy">
             <span className="hero-panel__label">CREATE · SHARE · A BETTER TOMORROW</span>
             <h1>{data.profile.name}</h1>
