@@ -285,6 +285,10 @@ export default function SketchSite(props: Props) {
               />
             )}
           </div>
+          <footer className="sketch-footer">
+            备案号：
+            <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">皖ICP备2026017545号</a>
+          </footer>
         </section>
       </main>
 
