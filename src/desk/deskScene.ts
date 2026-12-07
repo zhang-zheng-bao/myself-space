@@ -697,7 +697,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   keyboard.position.set(-0.02, DESK_Y, 0.13);
   const keyOffsets = new Float32Array(108);
   const animatedKeys: { object: THREE.Object3D; index: number; baseY: number }[] = [];
-  const loadDeskModel = (url: string, parent: THREE.Group, onMesh?: (object: THREE.Mesh) => void, onLoaded?: (model: THREE.Group) => void) => {
+  const loadDeskModel = (url: string, parent: THREE.Group, onMesh?: (object: THREE.Mesh) => void) => {
     gltfLoader.load(url, gltf => {
       gltf.scene.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
@@ -713,10 +713,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
         object.receiveShadow = true;
         onMesh?.(object);
       });
-      if (!disposed) {
-        parent.add(gltf.scene);
-        onLoaded?.(gltf.scene);
-      }
+      if (!disposed) parent.add(gltf.scene);
     }, undefined, error => console.error('Failed to load desk model', url, error));
   };
   loadDeskModel('/desk/models/wooden-photo-frame.glb?v=2', poster, object => {
@@ -1092,200 +1089,134 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   scene.add(mug);
   addHotspot("mug", mug, mug, 0.01);
 
+  const fabricTex = track(noiseTexture("#d6d5d1", "#b9b8b3", 33, 256));
+  fabricTex.wrapS = fabricTex.wrapT = THREE.RepeatWrapping;
+  fabricTex.repeat.set(4, 2);
   const speaker = new THREE.Group();
   speaker.position.set(0.72, DESK_Y, -0.33);
   speaker.rotation.y = -0.45;
-  const speakerHitbox = mesh(track(new THREE.CylinderGeometry(0.049, 0.049, 0.084, 24)), track(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, colorWrite: false, depthWrite: false })), false);
-  speakerHitbox.position.y = 0.042;
-  speaker.add(speakerHitbox);
-  let speakerBody: THREE.Object3D = speakerHitbox;
-  let speakerCableIn: THREE.Object3D | null = null;
-  let speakerCableTangent: THREE.Object3D | null = null;
-  let ledMat = std({ color: 0xe9e9e6, emissive: new THREE.Color(0x7fd6ff), emissiveIntensity: 0, roughness: 0.4 });
-  const speakerAccentRandom = seeded(2901);
-  let speakerBeatIndex = -1;
-  let speakerBeatAccent = 0;
-  loadDeskModel('/desk/models/round-speaker.glb?v=1', speaker, object => {
-    if (object.name === 'SpeakerBody') {
-      speakerBody = object;
-      measureTargets.set("speaker", object);
-    }
-    if (object.name === 'SpeakerLED') {
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      const material = materials.find((value): value is THREE.MeshStandardMaterial => value instanceof THREE.MeshStandardMaterial);
-      if (material) ledMat = material;
-    }
-  }, model => {
-    speakerCableIn = model.getObjectByName("CableIn_speaker") ?? null;
-    speakerCableTangent = model.getObjectByName("CableTangent_speaker") ?? null;
-  });
+  const speakerProfile: THREE.Vector2[] = [];
+  for (let i = 0; i <= 8; i += 1) { const a = (i / 8) * Math.PI / 2; speakerProfile.push(new THREE.Vector2(0.037 + Math.sin(a) * 0.013, 0.013 - Math.cos(a) * 0.013)); }
+  for (let i = 0; i <= 8; i += 1) { const a = (i / 8) * Math.PI / 2; speakerProfile.push(new THREE.Vector2(0.037 + Math.cos(a) * 0.013, 0.095 + Math.sin(a) * 0.013)); }
+  const speakerBody = mesh(track(new THREE.LatheGeometry(speakerProfile, 56)), std({ map: fabricTex, roughness: 0.95 }));
+  speaker.add(speakerBody);
+  const grille = speakerBody;
+  const speakerFoot = mesh(track(new THREE.CylinderGeometry(0.037, 0.037, 0.003, 40)), whitePlastic);
+  speakerFoot.position.y = 0.0015;
+  speaker.add(speakerFoot);
+  const speakerTop = mesh(track(new THREE.CylinderGeometry(0.037, 0.037, 0.002, 48)), phys({ color: 0xfafaf8, roughness: 0.12, clearcoat: 1 }));
+  speakerTop.position.y = 0.1085;
+  speaker.add(speakerTop);
+  const ledMat = std({ color: 0xe9e9e6, emissive: new THREE.Color(0x7fd6ff), emissiveIntensity: 0, roughness: 0.4 });
+  const speakerLed = new THREE.Mesh(track(new THREE.TorusGeometry(0.014, 0.0012, 10, 40)), ledMat);
+  speakerLed.rotation.x = Math.PI / 2;
+  speakerLed.position.y = 0.1098;
+  speaker.add(speakerLed);
   scene.add(speaker);
-  addHotspot("speaker", speaker, speakerHitbox, 0.006);
+  addHotspot("speaker", speaker, speakerBody, 0.006);
 
   /* ---------------- 插线板（国标五孔）、插头、充电器和电线 ---------------- */
   const socket = new THREE.Group();
-  socket.position.set(-0.42, DESK_Y, -0.53);
-  const invisibleHitbox = track(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, colorWrite: false, depthWrite: false }));
-  const stripHitbox = mesh(track(rbox(0.3, 0.038, 0.058, 0.008)), invisibleHitbox, false);
-  stripHitbox.position.y = 0.019;
-  socket.add(stripHitbox);
+  // 整条插线板留在相框左侧，两者不重叠。
+  socket.position.set(0.16, DESK_Y, -0.45);
+  const stripBody = mesh(rbox(0.32, 0.034, 0.068, 0.012), whitePlastic);
+  stripBody.position.y = 0.017;
+  socket.add(stripBody);
+  const plateMat = std({ color: 0xfdfdfb, roughness: 0.4 });
+  const holeMat = std({ color: 0x0b0b0b, roughness: 0.9 });
+  const slotGeo = track(new THREE.BoxGeometry(1, 1, 1));
+  const slot = (x: number, z: number, length: number, angle: number) => {
+    const hole = new THREE.Mesh(slotGeo, holeMat);
+    hole.scale.set(0.0019, 0.0016, length);
+    hole.position.set(x, 0.0358, z);
+    hole.rotation.y = angle;
+    socket.add(hole);
+  };
+  const outletX = [-0.105, -0.025, 0.055];
+  for (const cx of outletX) {
+    const plate = mesh(rbox(0.068, 0.003, 0.058, 0.006), plateMat, false);
+    plate.position.set(cx, 0.0345, 0);
+    socket.add(plate);
+    slot(cx - 0.0065, 0.016, 0.0068, 0);
+    slot(cx + 0.0065, 0.016, 0.0068, 0);
+    slot(cx, -0.018, 0.0078, 0);
+    slot(cx - 0.009, -0.004, 0.0078, -0.52);
+    slot(cx + 0.009, -0.004, 0.0078, 0.52);
+  }
+  const switchMat = std({ color: 0xd9574a, emissive: new THREE.Color(0xff4a3a), emissiveIntensity: 0.8, roughness: 0.4 });
+  const rocker = mesh(rbox(0.022, 0.008, 0.03, 0.004), switchMat, false);
+  rocker.position.set(0.128, 0.037, 0);
+  socket.add(rocker);
+  const plugMat = std({ color: 0xe9e8e4, roughness: 0.5 });
+  const plugPins = std({ color: 0xb7a377, metalness: 0.8, roughness: 0.3 });
   const plugObjects = new Map<string, { object: THREE.Group; home: THREE.Vector3; connected: boolean }>();
-  const plugGroups = new Map<string, THREE.Group>();
-  const cableAnchors = new Map<string, { out: THREE.Object3D; tangent: THREE.Object3D }>();
-  let switchIndicatorMat: THREE.MeshStandardMaterial | null = null;
-  const makePlugGroup = (kind: string, position: THREE.Vector3) => {
+  const makePlug = (kind: string, cx: number, width: number, height: number, depth: number, z: number, material: THREE.Material) => {
     const group = new THREE.Group();
-    group.position.copy(position);
+    group.position.set(cx, 0.036, z);
+    const body = mesh(rbox(width, height, depth, 0.005), material);
+    body.position.y = height / 2;
+    group.add(body);
+    for (const x of [-0.0065, 0.0065]) {
+      const pin = mesh(rbox(0.0018, 0.014, 0.0065, 0.0003), plugPins);
+      pin.position.set(x, -0.007, 0.016 - z);
+      group.add(pin);
+    }
     socket.add(group);
     group.userData.plugKind = kind;
     plugObjects.set(kind, { object: group, home: group.position.clone(), connected: true });
-    plugGroups.set(kind, group);
     return group;
   };
-  const lampPlug = makePlugGroup("lamp", new THREE.Vector3(-0.081, 0.0378, -0.0127));
-  const speakerPlug = makePlugGroup("speaker", new THREE.Vector3(0.081, 0.0378, -0.0127));
-  const charger = makePlugGroup("laptop", new THREE.Vector3(0, 0.0378, -0.0127));
-  const placeholderAnchor = (parent: THREE.Object3D, position: THREE.Vector3) => {
-    const anchor = new THREE.Object3D();
-    anchor.position.copy(position);
-    parent.add(anchor);
-    return anchor;
-  };
-  for (const [kind, group] of [["lamp", lampPlug], ["speaker", speakerPlug], ["laptop", charger]] as const) {
-    const outOffset = kind === "laptop" ? new THREE.Vector3(0, 0.014, 0.036) : new THREE.Vector3(0, 0.011, 0.027);
-    const tangentOffset = kind === "laptop" ? new THREE.Vector3(0, 0.014, 0.052) : new THREE.Vector3(0, 0.011, 0.045);
-    cableAnchors.set(kind, {
-      out: placeholderAnchor(group, outOffset),
-      tangent: placeholderAnchor(group, tangentOffset),
-    });
-  }
-  const stripOut = placeholderAnchor(socket, new THREE.Vector3(-0.171, 0.019, 0));
-  const stripTangent = placeholderAnchor(socket, new THREE.Vector3(-0.194, 0.019, 0));
-  cableAnchors.set("strip", { out: stripOut, tangent: stripTangent });
-  loadDeskModel('/desk/models/power-strip-gb.glb?v=2', socket, object => {
-    if (object.name === "Strip") {
-      measureTargets.set("socket", object);
-    }
-    if (object.name === "SwitchIndicator") {
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      switchIndicatorMat = materials.find((value): value is THREE.MeshStandardMaterial => value instanceof THREE.MeshStandardMaterial) ?? null;
-    }
-  }, model => {
-    const stripOutNode = model.getObjectByName("CableOut_strip");
-    const stripTangentNode = model.getObjectByName("CableTangent_strip");
-    if (stripOutNode && stripTangentNode) cableAnchors.set("strip", { out: stripOutNode, tangent: stripTangentNode });
-    const plugNodeNames = { lamp: "Plug_lamp", speaker: "Plug_speaker", laptop: "Charger_laptop" };
-    for (const kind of ["lamp", "speaker", "laptop"] as const) {
-      const plugNode = model.getObjectByName(plugNodeNames[kind]);
-      if (!plugNode) continue;
-      const wrapper = plugGroups.get(kind)!;
-      const homePosition = plugNode.position.clone();
-      const homeRotation = plugNode.quaternion.clone();
-      const homeScale = plugNode.scale.clone();
-      plugNode.parent?.remove(plugNode);
-      wrapper.position.copy(homePosition);
-      wrapper.quaternion.copy(homeRotation);
-      wrapper.scale.copy(homeScale);
-      plugNode.position.set(0, 0, 0);
-      plugNode.quaternion.identity();
-      plugNode.scale.set(1, 1, 1);
-      wrapper.add(plugNode);
-      plugObjects.set(kind, { object: wrapper, home: wrapper.position.clone(), connected: true });
-      const out = plugNode.getObjectByName(`CableOut_${kind}`);
-      const tangent = plugNode.getObjectByName(`CableTangent_${kind}`);
-      if (out && tangent) cableAnchors.set(kind, { out, tangent });
-    }
-  });
+  const lampPlug = makePlug("lamp", outletX[0], 0.026, 0.03, 0.019, 0.016, plugMat);
+  const speakerPlug = makePlug("speaker", outletX[2], 0.026, 0.03, 0.019, 0.016, plugMat);
+  // 电脑充电器：插头一体的白色适配器，插在中间两孔上。
+  const charger = makePlug("laptop", outletX[1], 0.048, 0.034, 0.044, 0.012, whitePlastic);
   scene.add(socket);
-  addHotspot("socket", socket, stripHitbox, 0.004);
+  addHotspot("socket", socket, stripBody, 0.004);
 
-  const cableSurfaceTexture = track(canvasTexture(128, 24, (ctx, w, h) => {
-    const rand = seeded(718);
-    ctx.fillStyle = "#a1a19d";
-    ctx.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 2) {
-      const value = 132 + Math.floor(rand() * 38);
-      ctx.fillStyle = `rgb(${value},${value},${value})`;
-      ctx.fillRect(x, 0, 1, h);
-    }
-    for (let y = 1; y < h; y += 4) {
-      ctx.fillStyle = `rgba(30,30,30,${0.08 + rand() * 0.06})`;
-      ctx.fillRect(0, y, w, 1);
-    }
-  }, false));
-  cableSurfaceTexture.wrapS = cableSurfaceTexture.wrapT = THREE.RepeatWrapping;
-  cableSurfaceTexture.repeat.set(8, 1);
-  const cableMat = std({ color: 0xc9c8c2, roughness: 0.9, roughnessMap: cableSurfaceTexture, bumpMap: cableSurfaceTexture, bumpScale: 0.00016 });
-  const whiteCableMat = std({ color: 0xf4f2ed, roughness: 0.58, roughnessMap: cableSurfaceTexture, bumpMap: cableSurfaceTexture, bumpScale: 0.00007 });
-  const cableBootMat = std({ color: 0xbab8b1, roughness: 0.9 });
+  const cableMat = std({ color: 0xd7d6d1, roughness: 0.6 });
+  const whiteCableMat = std({ color: 0xf8f7f4, roughness: 0.45 });
   const cableUpdates: (() => void)[] = [];
-  const endpointBoots = new Map<number, { object: THREE.Mesh; length: number }>();
-  const makeEndpointBoot = (index: number, length: number, radius: number) => {
-    const object = mesh(track(new THREE.CylinderGeometry(radius * 0.78, radius * 1.25, length, 12, 1)), cableBootMat, false);
-    scene.add(object);
-    endpointBoots.set(index, { object, length });
-  };
-  makeEndpointBoot(0, 0.014, 0.0042);
-  makeEndpointBoot(3, 0.012, 0.0034);
   const cable = (points: [number, number, number][], material = cableMat, radius = 0.0032) => {
     const index = cableUpdates.length;
-    const anchorKey = ["lamp", "speaker", "strip", "laptop"][index];
+    const startObject = [lampPlug, speakerPlug, socket, charger][index];
     const endObject = [lamp, speaker, null, laptop][index];
     const original = points.map(p => new THREE.Vector3(...p));
-    const routePoints = index === 1 ? [] : original.slice(2, index === 3 ? -2 : -1);
-    const routeLocal = routePoints.map(point => socket.worldToLocal(point.clone()));
+    const startLocal = index === 2 ? original.slice(0, 2).map(p => socket.worldToLocal(p.clone()))
+      : index === 3 ? [new THREE.Vector3(0, 0.017, 0.021), new THREE.Vector3(0, 0.017, 0.035), new THREE.Vector3(0, 0.005, 0.065)]
+      : [new THREE.Vector3(0, 0.029, 0), new THREE.Vector3(0, 0.044, 0), new THREE.Vector3(0, 0.012, -0.055)];
     const endLocal = index === 0 ? new THREE.Vector3(0, 0.009, -0.09)
-      : index === 3 ? new THREE.Vector3(0.19, 0.006, -0.06) : null;
-    const endDirection = index === 0 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(1, 0, 0);
+      : index === 1 ? new THREE.Vector3(0, 0.013, -0.045)
+      : index === 3 ? new THREE.Vector3(0.19, 0.006, -0.06) : original[original.length - 1].clone();
     const line = mesh(new THREE.BufferGeometry(), material);
-    line.castShadow = true;
-    line.receiveShadow = true;
     scene.add(line);
     let previous = "";
     cableUpdates.push(() => {
-      const anchors = cableAnchors.get(anchorKey)!;
-      const start = [anchors.out.getWorldPosition(new THREE.Vector3()), anchors.tangent.getWorldPosition(new THREE.Vector3())];
-      let end: THREE.Vector3;
-      let tail: THREE.Vector3;
-      const port = endObject && endLocal ? endObject.localToWorld(endLocal.clone()) : null;
-      if (index === 1 && speakerCableIn && speakerCableTangent) {
-        end = speakerCableIn.getWorldPosition(new THREE.Vector3());
-        tail = speakerCableTangent.getWorldPosition(new THREE.Vector3());
-      } else if (index === 1) {
-        end = speaker.localToWorld(new THREE.Vector3(0, 0.018, -0.061));
-        tail = speaker.localToWorld(new THREE.Vector3(0, 0.018, -0.078));
-      } else if (index === 2) {
-        end = original[original.length - 1].clone();
-        tail = original[original.length - 2].clone();
-      } else {
-        const direction = endObject!.localToWorld(endLocal!.clone().add(endDirection)).sub(port!).normalize();
-        const boot = endpointBoots.get(index)!;
-        tail = port!.clone().addScaledVector(direction, boot.length + 0.035);
-        end = port!.clone().addScaledVector(direction, boot.length);
-        boot.object.position.copy(port!).addScaledVector(direction, boot.length / 2);
-        boot.object.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-      }
+      const start = startLocal.map(p => startObject.localToWorld(p.clone()));
+      const end = endObject ? endObject.localToWorld(endLocal.clone()) : endLocal.clone();
+      const tail = endObject ? endObject.localToWorld(endLocal.clone().add(new THREE.Vector3(index === 3 ? 0.035 : 0, 0, index === 3 ? 0 : -0.035))) : original[original.length - 2].clone();
       const signature = [...start.flatMap(p => p.toArray()), ...end.toArray(), ...tail.toArray(), ...(index === 1 ? [...poster.position.toArray(), ...poster.quaternion.toArray()] : [])].join(",");
       if (signature === previous) return;
       previous = signature;
+      const middle = start[start.length - 1].clone().lerp(tail, 0.5);
+      middle.y = DESK_Y + radius;
+      middle.z -= 0.03;
       // 音箱线从相框背后的支架下面绕过去，不穿过相框。
       const via = index === 1 ? [-0.2, 0.21].map((x, i) => {
         const point = poster.localToWorld(new THREE.Vector3(x, -0.2125, -0.07));
         point.y = DESK_Y + radius * (i === 0 ? 3 : 1);
         return point;
-      }) : [];
+      }) : [middle];
       // 插线板自己的电源线：贴着桌面走到后沿，从桌子和墙之间的缝垂到地面。
       const drop = (dx: number, y: number, z: number) => new THREE.Vector3(start[1].x + dx, y, z);
       const points = index === 2
-        ? [start[0], start[1], drop(-0.008, DESK_Y + radius, socket.position.z - 0.04), drop(-0.01, DESK_Y + radius + 0.0005, -0.598), drop(-0.01, DESK_Y - 0.006, -0.6062), drop(-0.01, DESK_Y - 0.05, -0.6068), drop(-0.008, 0.3, -0.6068), drop(0, 0.12, -0.6), drop(0.02, 0.12, -0.56), drop(0.035, radius, -0.53)]
-        : [...start, ...via, ...routeLocal.map(point => socket.localToWorld(point.clone()).setY(DESK_Y + radius)), tail, end];
+        ? [start[0], start[1], drop(0.008, DESK_Y + radius, -0.57), drop(0.01, DESK_Y + radius + 0.0005, -0.598), drop(0.01, DESK_Y - 0.006, -0.6062), drop(0.01, DESK_Y - 0.05, -0.6068), drop(0.012, 0.3, -0.6068), drop(0.02, 0.12, -0.6), drop(0.045, radius, -0.56)]
+        : [...start, ...via, tail, end];
       const curve = new THREE.CatmullRomCurve3(points, false, "centripetal");
       line.geometry.dispose();
-      line.geometry = new THREE.TubeGeometry(curve, 96, radius, 12, false);
+      line.geometry = new THREE.TubeGeometry(curve, 64, radius, 8, false);
     });
     disposables.push({ dispose: () => line.geometry.dispose() });
   };
-  const outletX = [-0.081, 0, 0.081];
   const cy = DESK_Y + 0.0032;
   const sx = socket.position.x;
   const sz = socket.position.z;
@@ -1609,6 +1540,8 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   homePose(camPos, camTarget);
   // 进场镜头：画面出现时从稍远稍高的位置推到书桌前。
   const introOffset = new THREE.Vector3(0, 0.34, 0.62);
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   /* ---------------- 状态 ---------------- */
   let lampOn = true;
   let lampBrightness = 1;
@@ -1632,23 +1565,6 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const time = now / 1000;
-    if (petalMesh) {
-      for (let i = 0; i < petalState.length; i += 1) {
-        const particle = petalState[i];
-        particle.y -= particle.speed * dt;
-        if (particle.y < -0.4) {
-          particle.y = 0.4 + petalRandom() * 0.06;
-          particle.x = (petalRandom() - 0.5) * 0.96;
-          particle.phase = petalRandom() * Math.PI * 2;
-        }
-        petalDummy.position.set(particle.x + Math.sin(time * 0.72 + particle.phase) * particle.sway, particle.y, 0.012);
-        petalDummy.rotation.set(0, 0, particle.rotation + time * particle.spin);
-        petalDummy.scale.set(particle.size, particle.size, 1);
-        petalDummy.updateMatrix();
-        petalMesh.setMatrixAt(i, petalDummy.matrix);
-      }
-      petalMesh.instanceMatrix.needsUpdate = true;
-    }
 
     if (needsPick && !focused && !drag) {
       needsPick = false;
@@ -1667,9 +1583,9 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     pan = damp(pan, portrait() ? panTarget : 0, 6, dt);
     // Move inside the foreground objects for the frame close-up. Widen the
     // lens to retain the entire wooden frame at this short viewing distance.
-    const posterDistance = 0.24 * POSTER_SCALE;
+    const posterDistance = 0.24;
     const targetFov = focused === "poster"
-      ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.425 * POSTER_SCALE, 0.32875 * POSTER_SCALE / camera.aspect) * 1.5 / (2 * posterDistance)))
+      ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.425, 0.32875 / camera.aspect) * 1.14 / (2 * posterDistance)))
       : 41;
     camera.fov = damp(camera.fov, targetFov, 4.2, dt);
     camera.updateProjectionMatrix();
@@ -1712,21 +1628,13 @@ object.getWorldPosition(wantTarget);
 const distance = Math.max(0.21, 0.15 / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.35;
 const normal = new THREE.Vector3(0, 1, 0.32).normalize().transformDirection(object.matrixWorld);
 wantPos.copy(wantTarget).addScaledVector(normal, distance);
-        } else if (focused === "socket") {
-          object.updateWorldMatrix(true, true);
-          new THREE.Box3().setFromObject(object).getCenter(wantTarget);
-          wantPos.copy(wantTarget).add(new THREE.Vector3(0, 0.22, Math.max(0.31, 0.25 / camera.aspect)));
-        } else if (focused === "speaker") {
-          object.updateWorldMatrix(true, true);
-          new THREE.Box3().setFromObject(object).getCenter(wantTarget);
-          wantPos.copy(wantTarget).add(new THREE.Vector3(0, 0.09, Math.max(0.17, 0.16 / camera.aspect)));
-        } else if (focused === "poster" || focused === "laptop" || focused === "tablet" || focused === "phone") {
+} else if (focused === "poster" || focused === "laptop" || focused === "tablet" || focused === "phone") {
           object.updateWorldMatrix(true, false);
           object.getWorldPosition(wantTarget);
           const geometry = (object as THREE.Mesh).geometry;
           geometry.computeBoundingBox();
           const size = geometry.boundingBox!.getSize(new THREE.Vector3());
-          if (focused === "poster") size.set(0.32875 * POSTER_SCALE, 0.425 * POSTER_SCALE, 0.022 * POSTER_SCALE);
+          if (focused === "poster") size.set(0.32875, 0.425, 0.022);
           const distance = focused === "poster" ? posterDistance : Math.max(size.y, size.x / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.14;
           const normal = new THREE.Vector3(0, 0, 1).transformDirection(object.matrixWorld);
           wantPos.copy(wantTarget).addScaledVector(normal, distance);
@@ -1738,20 +1646,14 @@ wantPos.copy(wantTarget).addScaledVector(normal, distance);
       }
     }
     if (!drag) {
-      camPos.x = damp(camPos.x, wantPos.x, 4.2, dt);
-      camPos.y = damp(camPos.y, wantPos.y, 4.2, dt);
-      camPos.z = damp(camPos.z, wantPos.z, 4.2, dt);
-      camTarget.x = damp(camTarget.x, wantTarget.x, 4.2, dt);
-      camTarget.y = damp(camTarget.y, wantTarget.y, 4.2, dt);
-      camTarget.z = damp(camTarget.z, wantTarget.z, 4.2, dt);
-      if (focused === "poster" || focused === "socket" || focused === "speaker") {
-        // Focused detail views should settle on their subject even when a
-        // background tab throttles animation-frame timing.
-        camPos.copy(wantPos);
-        camTarget.copy(wantTarget);
-      }
-      camera.position.copy(camPos);
-      camera.lookAt(camTarget);
+    camPos.x = damp(camPos.x, wantPos.x, 4.2, dt);
+    camPos.y = damp(camPos.y, wantPos.y, 4.2, dt);
+    camPos.z = damp(camPos.z, wantPos.z, 4.2, dt);
+    camTarget.x = damp(camTarget.x, wantTarget.x, 4.2, dt);
+    camTarget.y = damp(camTarget.y, wantTarget.y, 4.2, dt);
+    camTarget.z = damp(camTarget.z, wantTarget.z, 4.2, dt);
+    camera.position.copy(camPos);
+    camera.lookAt(camTarget);
     }
     if (focused && !focusNotified && camPos.distanceTo(wantPos) < .002 && camTarget.distanceTo(wantTarget) < .002) {
       focusNotified = true; options.onFocusReady?.(focused);
@@ -1774,26 +1676,16 @@ wantPos.copy(wantTarget).addScaledVector(normal, distance);
     lampEmissive.forEach(material => { material.emissiveIntensity = 0.85 * lampLevel; });
     // Keep exposure stable when the desk lamp is switched or dimmed.
     renderer.toneMappingExposure = 0.9;
-    if (switchIndicatorMat) switchIndicatorMat.emissiveIntensity = 0.8 * powerLevel;
+    switchMat.emissiveIntensity = 0.8 * powerLevel;
     screenGlow.intensity = 0.012 * powerLevel;
     const laptopLevel = 0.04 + 0.96 * powerLevel;
     screenMats.forEach(({ material, base }, index) => {
       const level = index === 0 ? laptopLevel : 1;
       material.color.setRGB(base.r * level, base.g * level, base.b * level);
     });
-    const speakerPowered = powerOn && (plugObjects.get("speaker")?.connected ?? false);
-    const beatIndex = Math.floor(time * 2);
-    if (beatIndex !== speakerBeatIndex) {
-      speakerBeatIndex = beatIndex;
-      speakerBeatAccent = speakerAccentRandom() > 0.72 ? 1 : 0;
-    }
-    const beatPulse = Math.max(0, Math.sin(time * Math.PI * 4)) ** 8;
-    const beat = musicLevel * beatPulse;
-    if (!speakerPowered) ledMat.emissiveIntensity = 0;
-    else if (reducedMotion) ledMat.emissiveIntensity = musicLevel > 0.02 ? 0.82 : 0.22;
-    else if (musicLevel > 0.02) ledMat.emissiveIntensity = 0.2 + musicLevel * (0.34 + beatPulse * 1.4 + speakerBeatAccent * beatPulse * 0.7);
-    else ledMat.emissiveIntensity = 0.12 + 0.14 * (0.5 + 0.5 * Math.sin(time * Math.PI * 0.8));
-    speakerBody.scale.set(1 + beat * 0.006, 1, 1 + beat * 0.006);
+    ledMat.emissiveIntensity = 2.2 * musicLevel * (0.6 + 0.4 * Math.sin(time * 6));
+    const beat = musicLevel * (0.5 + 0.5 * Math.sin(time * Math.PI * 4)) ** 4;
+    grille.scale.set(1 + beat * 0.014, 1, 1 + beat * 0.014);
 
     if (keyPress > 0) {
       keyPress = Math.max(0, keyPress - dt);
