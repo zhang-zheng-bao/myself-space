@@ -11,12 +11,17 @@
 .theme-picker__panel button:hover { background:#ffffff12; }
 .theme-picker__panel button[aria-pressed="true"] { background:#62f5ce1c; color:#62f5ce; }
 .theme-picker button:focus-visible { outline:2px solid #62f5ce; outline-offset:3px; }
-/* 染墨和 3D 桌面是浅色页面，菜单跟着用浅色磨砂。 */
-[data-theme="ink"] .theme-picker__panel, .desk-page .theme-picker__panel { border-color:#2c2b291a; background:#ffffffc7; box-shadow:0 8px 28px #3c322824; color:#2c2b29; }
-[data-theme="ink"] .theme-picker__panel button:hover, .desk-page .theme-picker__panel button:hover { background:#2c2b2914; }
-[data-theme="ink"] .theme-picker__panel button[aria-pressed="true"], .desk-page .theme-picker__panel button[aria-pressed="true"] { background:#2c2b291f; color:#2c2b29; }
-[data-theme="ink"] .theme-picker button:focus-visible, .desk-page .theme-picker button:focus-visible { outline-color:#6d7a8a; }
-[data-theme="ink"] .theme-picker__trigger, .desk-page .theme-picker__trigger { color:#393b33; border-color:#393b3324; background:#faf9f6dc; backdrop-filter:blur(12px); }
+/* 染墨保留浅色纸面；桌面主题使用暖色暗玻璃。 */
+[data-theme="ink"] .theme-picker__panel { border-color:#2c2b291a; background:#ffffffc7; box-shadow:0 8px 28px #3c322824; color:#2c2b29; }
+[data-theme="ink"] .theme-picker__panel button:hover { background:#2c2b2914; }
+[data-theme="ink"] .theme-picker__panel button[aria-pressed="true"] { background:#2c2b291f; color:#2c2b29; }
+[data-theme="ink"] .theme-picker button:focus-visible { outline-color:#6d7a8a; }
+[data-theme="ink"] .theme-picker__trigger { color:#393b33; border-color:#393b3324; background:#faf9f6dc; backdrop-filter:blur(12px); }
+.desk-page .theme-picker__panel { border-color:#ffdcB42e; background:rgba(40,26,16,.9); box-shadow:0 12px 32px #0a050266; color:#f3e6d3; }
+.desk-page .theme-picker__panel button:hover { background:rgba(255,220,180,.12); }
+.desk-page .theme-picker__panel button[aria-pressed="true"] { background:rgba(255,220,180,.16); color:#ffd38f; }
+.desk-page .theme-picker button:focus-visible { outline-color:#ffcf88; }
+.desk-page .theme-picker__trigger { color:#f3e6d3; border-color:#ffdcB42e; background:rgba(40,26,16,.55); backdrop-filter:blur(12px); }
 .desk-hud .theme-picker { margin:0 0 0 auto; }
 @media(max-width:820px) { .theme-picker { margin:0 5px; } .theme-picker__trigger { height:34px; padding:0 10px; gap:6px; } }
 @media(prefers-reduced-motion:reduce) { .theme-picker__trigger, .theme-picker__trigger svg { transition:none; } .theme-picker__panel { animation:none; } }
