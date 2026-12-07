@@ -44,6 +44,9 @@ export type DeskScene = {
 
 const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Serif CJK SC",sans-serif';
 const DESK_Y = 0.75;
+const POSTER_SCALE = 0.8;
+const POSTER_LEAN = 0.26;
+const BACK_WALL_Z = -0.62;
 
 function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, srgb = true) {
   const canvas = document.createElement("canvas");
@@ -98,18 +101,18 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.96;
+  renderer.toneMappingExposure = 0.9;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xe9e7e2);
-  scene.fog = new THREE.Fog(0xe9e7e2, 4.5, 10);
+  scene.background = new THREE.Color(0x2b1d13);
+  scene.fog = new THREE.Fog(0x2b1d13, 3, 7.5);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTexture;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 0.25;
 
   const camera = new THREE.PerspectiveCamera(41, 1, 0.02, 20);
   const homeTarget = new THREE.Vector3(0, 0.77, -0.07);
@@ -202,52 +205,120 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   };
 
   /* ---------------- 房间 ---------------- */
-  const floor = mesh(track(new THREE.PlaneGeometry(10, 10)), pbrMaterial("laminate_floor_02", 5, 5, 0xddd3c6, 0xb6a48f), false);
+  const floor = mesh(track(new THREE.PlaneGeometry(10, 10)), pbrMaterial("laminate_floor_02", 5, 5, 0xe6b77c, 0xc28c58), false);
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 
-  const wallMat = std({ color: 0xf3f1ec, roughness: 0.95, normalScale: new THREE.Vector2(0.25, 0.25) });
+  const limeWashMap = track(canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = "#c7b6a6";
+    ctx.fillRect(0, 0, w, h);
+    const rand = seeded(32);
+    for (let i = 0; i < 56; i += 1) {
+      const x = rand() * w;
+      const y = rand() * h;
+      const radius = 18 + rand() * 62;
+      const wash = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      wash.addColorStop(0, `rgba(124,92,66,${0.14 + rand() * 0.1})`);
+      wash.addColorStop(1, "rgba(124,92,66,0)");
+      ctx.fillStyle = wash;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+  }));
+  limeWashMap.wrapS = limeWashMap.wrapT = THREE.RepeatWrapping;
+  limeWashMap.repeat.set(5, 1.7);
+  const wallMat = std({ color: 0xb4a38f, map: limeWashMap, roughness: 0.95, normalScale: new THREE.Vector2(0.25, 0.25) });
   lateTexture("/desk/textures/white_plaster_02_nor.webp", texture => {
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(5, 1.7);
   }, texture => { wallMat.normalMap = texture; wallMat.needsUpdate = true; });
   const backWall = mesh(track(new THREE.PlaneGeometry(10, 3.4)), wallMat, false);
-  backWall.position.set(0, 1.7, -0.62);
+  backWall.position.set(0, 1.7, BACK_WALL_Z);
   scene.add(backWall);
   const sideWall = mesh(track(new THREE.PlaneGeometry(6, 3.4)), wallMat, false);
   sideWall.rotation.y = Math.PI / 2;
   sideWall.position.set(-1.9, 1.7, 1.5);
   scene.add(sideWall);
-  const skirting = mesh(rbox(10, 0.09, 0.02, 0.004), std({ color: 0xf4f3f0, roughness: 0.5 }), false);
+  const skirtingMat = std({ color: 0x4a2c18, roughness: 0.6, metalness: 0 });
+  const skirting = mesh(rbox(10, 0.09, 0.02, 0.004), skirtingMat, false);
   skirting.position.set(0, 0.045, -0.61);
   scene.add(skirting);
+  const sideSkirting = mesh(rbox(0.02, 0.09, 5.117, 0.004), skirtingMat, false);
+  sideSkirting.position.set(-1.89, 0.045, 1.9415);
+  scene.add(sideSkirting);
 
-  // 窗：玻璃是一张白天的天光贴图（天空加窗外虚化的树影），外加白色窗框、窗台和一侧纱帘。
+  // 窗外的晚霞与虚化树影只改变窗外光，不覆盖桌面物件。
   const dayTex = track(canvasTexture(1024, 768, (ctx, w, h) => {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, "#eaf2f8");
-    sky.addColorStop(0.6, "#f6f8f8");
-    sky.addColorStop(1, "#eef1ea");
+    sky.addColorStop(0, "#c07767");
+    sky.addColorStop(0.42, "#c07767");
+    sky.addColorStop(0.7, "#e5a579");
+    sky.addColorStop(0.86, "#eed28f");
+    sky.addColorStop(0.92, "#fff0b2");
+    sky.addColorStop(0.97, "#b7826b");
+    sky.addColorStop(1, "#6a5a4a");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
+    const horizonGlow = ctx.createRadialGradient(w * 0.56, h * 0.9, 0, w * 0.56, h * 0.9, h * 0.2);
+    horizonGlow.addColorStop(0, "rgba(255,241,188,.62)");
+    horizonGlow.addColorStop(0.34, "rgba(255,204,132,.36)");
+    horizonGlow.addColorStop(1, "rgba(255,180,105,0)");
+    ctx.fillStyle = horizonGlow;
+    ctx.fillRect(0, 0, w, h);
     const rand = seeded(7);
+    ctx.save();
+    ctx.filter = "blur(22px)";
+    for (let i = 0; i < 9; i += 1) {
+      const x = rand() * w;
+      const y = h * (0.25 + rand() * 0.48);
+      const width = 130 + rand() * 260;
+      const height = 7 + rand() * 20;
+      ctx.fillStyle = i % 2 ? "rgba(255,226,174,.2)" : "rgba(183,112,93,.16)";
+      ctx.fillRect(x - width / 2, y - height / 2, width, height);
+    }
+    ctx.restore();
+    const hill = (baseY: number, color: string, amplitude: number, seed: number) => {
+      const shape = seeded(seed);
+      const step = 128;
+      let prevX = 0;
+      let prevY = baseY - shape() * amplitude;
+      ctx.beginPath();
+      ctx.moveTo(0, prevY);
+      for (let x = step; x <= w; x += step) {
+        const nextY = baseY - shape() * amplitude;
+        ctx.bezierCurveTo(prevX + step / 3, prevY, x - step / 3, nextY, x, nextY);
+        prevX = x;
+        prevY = nextY;
+      }
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    };
+    ctx.save();
+    ctx.filter = "blur(8px)";
+    hill(h * 0.96, "#77604d", h * 0.035, 13);
+    hill(h * 0.985, "#665643", h * 0.02, 21);
+    ctx.restore();
+    ctx.save();
+    ctx.filter = "blur(10px)";
     for (let i = 0; i < 16; i += 1) {
       const x = rand() * w;
-      const y = h * (0.72 + rand() * 0.3);
-      const r = 90 + rand() * 130;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(${150 + rand() * 30},${176 + rand() * 24},${140 + rand() * 24},.5)`);
-      g.addColorStop(1, "rgba(170,190,160,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      const y = h * (0.96 + rand() * 0.04);
+      const radius = 12 + rand() * 30;
+      ctx.fillStyle = i % 3 ? "rgba(103,91,65,.24)" : "rgba(112,81,91,.2)";
+      ctx.beginPath();
+      ctx.ellipse(x, y, radius * 1.4, radius * 0.75, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.restore();
   }));
   const windowGroup = new THREE.Group();
   windowGroup.position.set(-0.78, 1.38, -0.61);
-  const glass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.1, 0.84)), track(new THREE.MeshBasicMaterial({ map: dayTex, toneMapped: false })));
+  const glass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.1, 0.84)), track(new THREE.MeshBasicMaterial({ map: dayTex, toneMapped: false, fog: false })));
   glass.position.z = 0.001;
   windowGroup.add(glass);
-  const frameMat = std({ color: 0xf7f6f3, roughness: 0.5 });
+  const frameMat = std({ color: 0x845a3a, roughness: 0.6 });
   const frameParts: [number, number, number, number][] = [
     [1.18, 0.04, 0, 0.44], [1.18, 0.04, 0, -0.44], [0.04, 0.92, -0.57, 0], [0.04, 0.92, 0.57, 0], [0.022, 0.84, 0, 0],
   ];
@@ -260,6 +331,55 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   sill.position.set(0, -0.475, 0.06);
   windowGroup.add(sill);
   scene.add(windowGroup);
+
+  const wainscotMat = pbrMaterial("oak_veneer_01", 6, 1, 0x7a4826, 0x7a4826, { roughness: 0.82, metalness: 0 });
+  const addBackWainscot = (left: number, right: number, height: number, rail: boolean) => {
+    const width = right - left;
+    const panel = mesh(rbox(width, height, 0.006, 0.001), wainscotMat, false);
+    panel.position.set((left + right) / 2, height / 2, -0.617);
+    scene.add(panel);
+    if (rail) {
+      const topRail = mesh(rbox(width, 0.025, 0.018, 0.003), wainscotMat, false);
+      topRail.position.set((left + right) / 2, 0.8875, -0.609);
+      scene.add(topRail);
+    }
+  };
+  const sillLeft = windowGroup.position.x - 0.64;
+  const sillRight = windowGroup.position.x + 0.64;
+  addBackWainscot(-5, sillLeft, 0.875, true);
+  addBackWainscot(sillLeft, sillRight, 0.875, false);
+  addBackWainscot(sillRight, 5, 0.875, true);
+  const sideWainscot = mesh(rbox(0.006, 0.875, 5.117, 0.001), wainscotMat, false);
+  sideWainscot.position.set(-1.897, 0.4375, 1.9415);
+  scene.add(sideWainscot);
+  const sideRail = mesh(rbox(0.018, 0.025, 5.117, 0.003), wainscotMat, false);
+  sideRail.position.set(-1.89, 0.8875, 1.9415);
+  scene.add(sideRail);
+
+  const windowLightMap = track(canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.64);
+    glow.addColorStop(0, "rgba(255,190,116,.24)");
+    glow.addColorStop(1, "rgba(255,170,96,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    for (const [x, y] of [[32, 32], [270, 32], [32, 270], [270, 270]]) {
+      const pane = ctx.createRadialGradient(x + 104, y + 104, 24, x + 104, y + 104, 168);
+      pane.addColorStop(0, "rgba(255,220,156,1)");
+      pane.addColorStop(0.72, "rgba(255,176,96,.88)");
+      pane.addColorStop(1, "rgba(255,155,78,0)");
+      ctx.fillStyle = pane;
+      ctx.fillRect(x, y, 210, 210);
+    }
+    ctx.fillStyle = "rgba(20,10,4,.98)";
+    ctx.fillRect(246, 0, 20, h);
+    ctx.fillRect(0, 246, w, 20);
+    ctx.fillStyle = "rgba(82,49,29,.65)";
+    ctx.fillRect(0, 0, w, 8);
+    ctx.fillRect(0, h - 8, w, 8);
+    ctx.fillRect(0, 0, 8, h);
+    ctx.fillRect(w - 8, 0, 8, h);
+  }, false));
 
   // 桌面左后方的小型透明书架，底板直接落在桌面上。
   const bookshelf = new THREE.Group();
@@ -325,8 +445,14 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
 
   // Blender 木质相框；照片单独显示，保留清晰度和聚焦平面。
   const poster = new THREE.Group();
-  poster.position.set(0.53, DESK_Y + 0.2125 * Math.cos(0.11) + 0.011 * Math.sin(0.11), -0.45);
-  poster.rotation.x = -0.11;
+  // 底边立在桌上，上沿斜靠后墙。
+  poster.position.set(
+    0.53,
+    DESK_Y + POSTER_SCALE * (0.2125 * Math.cos(POSTER_LEAN) + 0.011 * Math.sin(POSTER_LEAN)),
+    BACK_WALL_Z + 0.002 + POSTER_SCALE * (0.2125 * Math.sin(POSTER_LEAN) + 0.011 * Math.cos(POSTER_LEAN)),
+  );
+  poster.scale.setScalar(POSTER_SCALE);
+  poster.rotation.x = -POSTER_LEAN;
   const posterArt = new THREE.Mesh(track(new THREE.PlaneGeometry(0.28875, 0.385)), track(new THREE.MeshBasicMaterial({ color: 0xcfcdc8, toneMapped: false })));
   lateTexture("/desk/admission-notice.webp", texture => {
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -343,11 +469,11 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   addHotspot("poster", poster, posterArt, 0);
 
   /* ---------------- 书桌 ---------------- */
-  const deskMat = pbrMaterial("oak_veneer_01", 2, 1, 0xe9dccb, 0xd0b48f, { roughness: 1 });
+  const deskMat = pbrMaterial("oak_veneer_01", 2, 1, 0xf2bc62, 0xc5924f, { roughness: 1 });
   const deskTop = mesh(rbox(1.7, 0.03, 0.86, 0.005), deskMat);
   deskTop.position.set(0, DESK_Y - 0.015, -0.17);
   scene.add(deskTop);
-  const legMat = std({ color: 0xf3f2ef, roughness: 0.45, metalness: 0.1 });
+  const legMat = std({ color: 0x4a2c18, roughness: 0.6, metalness: 0 });
   for (const [x, z] of [[-0.8, 0.2], [0.8, 0.2], [-0.8, -0.54], [0.8, -0.54]]) {
     const leg = mesh(rbox(0.035, DESK_Y - 0.03, 0.035, 0.006), legMat);
     leg.position.set(x, (DESK_Y - 0.03) / 2, z);
@@ -445,6 +571,8 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     }, undefined, error => console.error('Failed to load desk model', url, error));
   };
   loadDeskModel('/desk/models/wooden-photo-frame.glb?v=2', poster, object => {
+    // 靠墙摆放，不需要背后的支架。
+    if (/easel/i.test(object.name)) object.visible = false;
     if (object.name === 'Protective_glass' || object.name === 'Protective glass') {
       object.castShadow = false;
       object.receiveShadow = false;
@@ -764,7 +892,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   });
   lamp.updateMatrixWorld(true);
   const bulbWorld = lampHead.getWorldPosition(new THREE.Vector3());
-  const spot = new THREE.SpotLight(0xffefda, 0.65, 2.4, 0.95, 0.85, 1.6);
+  const spot = new THREE.SpotLight(0xffc98a, 1.1, 2.4, 0.95, 0.85, 1.6);
   spot.position.copy(bulbWorld).add(new THREE.Vector3(0, -0.02, 0));
   spot.target.position.copy(lampTargetWorld);
   spot.castShadow = true;
@@ -775,15 +903,15 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   spot.shadow.camera.near = 0.03;
   spot.shadow.camera.far = 2.5;
   scene.add(spot, spot.target);
-  const lampGlow = new THREE.PointLight(0xffefda, 0.025, 1.2, 2);
+  const lampGlow = new THREE.PointLight(0xffc98a, 0.05, 1.2, 2);
   lampGlow.position.copy(bulbWorld).add(new THREE.Vector3(0, -0.05, 0));
   scene.add(lampGlow);
 
   /* ---------------- 白天的自然光：窗户一侧的柔和日光 + 天光 ---------------- */
-  const hemi = new THREE.HemisphereLight(0xf8f6f1, 0xc9bfb0, 0.65);
+  const hemi = new THREE.HemisphereLight(0xffc58a, 0x3a2414, 0.3);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff3e4, 1.75);
-  sun.position.set(-1.5, 2.3, 0.7);
+  const sun = new THREE.DirectionalLight(0xffd7a0, 1.4);
+  sun.position.set(-2.2, 1.6, 0.9);
   sun.target.position.set(0, DESK_Y, -0.15);
   sun.castShadow = true;
   sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
@@ -797,6 +925,18 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   sun.shadow.normalBias = 0.012;
   sun.shadow.radius = 7;
   scene.add(sun, sun.target);
+  const windowLight = new THREE.SpotLight(0xffe8c8, 150, 5, 0.12, 0.6, 2);
+  windowLight.position.set(-1.6, 1.9, 1.2);
+  windowLight.target.position.set(0.086, 1.08, -0.6);
+  windowLight.map = windowLightMap;
+  windowLight.castShadow = true;
+  windowLight.shadow.mapSize.set(512, 512);
+  windowLight.shadow.camera.near = 0.1;
+  windowLight.shadow.camera.far = 5;
+  windowLight.shadow.bias = -0.0004;
+  windowLight.shadow.normalBias = 0.015;
+  windowLight.shadow.radius = 4;
+  scene.add(windowLight, windowLight.target);
 
   /* ---------------- 杯子和热气 ---------------- */
   const mug = new THREE.Group();
@@ -916,7 +1056,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       const middle = start[start.length - 1].clone().lerp(tail, 0.5);
       middle.y = DESK_Y + radius;
       middle.z -= 0.03;
-      // 音箱线从相框背后的支架下面绕过去，不穿过相框。
+      // 音箱线从相框底边和墙之间的空隙绕过去，不穿过相框。
       const via = index === 1 ? [-0.2, 0.21].map((x, i) => {
         const point = poster.localToWorld(new THREE.Vector3(x, -0.2125, -0.07));
         point.y = DESK_Y + radius * (i === 0 ? 3 : 1);
@@ -1022,7 +1162,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const clearHold=()=>window.clearTimeout(holdTimer);
   const layoutObjects = new Map<string, THREE.Object3D>([...Array.from(hotspots.entries()).filter(([kind]) => kind !== "scissors"), ["phoneStand", phoneStand], ["penCup", penCup], ["poster", poster], ["pen", pen], ["bookshelf", bookshelf]]);
   // 默认摆放改动后换版本号，避免旧的本地摆放把物品放回重叠的位置。
-  const layoutKey = "desk-layout-v2";
+  const layoutKey = "desk-layout-v3";
   try {
     const saved = JSON.parse(localStorage.getItem(layoutKey) || "null");
     if (saved?.version === 1 && saved.objects) {
@@ -1384,14 +1524,14 @@ wantPos.copy(wantTarget).addScaledVector(normal, distance);
     lampLevel = damp(lampLevel, lit * lampBrightness, 7, dt);
     powerLevel = damp(powerLevel, powerOn ? 1 : 0, 6, dt);
     musicLevel = damp(musicLevel, musicOn && powerOn && plugObjects.get("speaker")!.connected ? 1 : 0, 5, dt);
-    const temperature = [0xffefda, 0xffd39a, 0xe6f0ff][lampMode];
+    const temperature = [0xffc98a, 0xffd39a, 0xe6f0ff][lampMode];
     spot.color.setHex(temperature); lampGlow.color.setHex(temperature);
     brightnessBars.forEach((bar,index) => {bar.visible = index < Math.round(lampBrightness*8);});
-    spot.intensity = 0.65 * lampLevel;
-    lampGlow.intensity = 0.025 * lampLevel;
+    spot.intensity = 1.1 * lampLevel;
+    lampGlow.intensity = 0.05 * lampLevel;
     lampEmissive.forEach(material => { material.emissiveIntensity = 0.85 * lampLevel; });
     // Keep exposure stable when the desk lamp is switched or dimmed.
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 0.9;
     switchMat.emissiveIntensity = 0.8 * powerLevel;
     screenGlow.intensity = 0.012 * powerLevel;
     const laptopLevel = 0.04 + 0.96 * powerLevel;

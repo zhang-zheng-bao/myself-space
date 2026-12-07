@@ -1339,6 +1339,7 @@ export default function DeskApp() {
   return (
     <div className={`desk-page${ready ? " is-ready" : ""}${open ? " has-device" : ""}${open && (open.kind === "phone" || (!narrow && (open.kind === "laptop" || open.kind === "tablet"))) ? " has-screen" : ""}`}>
       <canvas ref={canvasRef} className="desk-canvas" aria-label="三维书桌场景，可以点击桌上的物品" />
+      <div className="desk-scene-grade" aria-hidden="true" />
       {webglFailed && <div className="desk-fallback">你的浏览器不支持 3D 画面，可以用下方按钮打开各个物品。</div>}
 
       {(shelfFocused || focusedDevice) && !open && selectedBook === null && <button className="desk-focus-close" type="button" aria-label="返回书桌" onClick={closeShelf}><X size={20}/></button>}
