@@ -1099,15 +1099,17 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   speakerHitbox.position.y = 0.042;
   speaker.add(speakerHitbox);
   let speakerBody: THREE.Object3D = speakerHitbox;
+  const speakerBodyBaseScale = new THREE.Vector3(1, 1, 1);
   let speakerCableIn: THREE.Object3D | null = null;
   let speakerCableTangent: THREE.Object3D | null = null;
   let ledMat = std({ color: 0xe9e9e6, emissive: new THREE.Color(0x7fd6ff), emissiveIntensity: 0, roughness: 0.4 });
   const speakerAccentRandom = seeded(2901);
   let speakerBeatIndex = -1;
   let speakerBeatAccent = 0;
-  loadDeskModel('/desk/models/round-speaker.glb?v=1', speaker, object => {
+  loadDeskModel('/desk/models/round-speaker.glb?v=2', speaker, object => {
     if (object.name === 'SpeakerBody') {
       speakerBody = object;
+      speakerBodyBaseScale.copy(object.scale);
       measureTargets.set("speaker", object);
     }
     if (object.name === 'SpeakerLED') {
@@ -1162,7 +1164,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const stripOut = placeholderAnchor(socket, new THREE.Vector3(-0.171, 0.019, 0));
   const stripTangent = placeholderAnchor(socket, new THREE.Vector3(-0.194, 0.019, 0));
   cableAnchors.set("strip", { out: stripOut, tangent: stripTangent });
-  loadDeskModel('/desk/models/power-strip-gb.glb?v=2', socket, object => {
+  loadDeskModel('/desk/models/power-strip-gb.glb?v=3', socket, object => {
     if (object.name === "Strip") {
       measureTargets.set("socket", object);
     }
@@ -1793,7 +1795,11 @@ wantPos.copy(wantTarget).addScaledVector(normal, distance);
     else if (reducedMotion) ledMat.emissiveIntensity = musicLevel > 0.02 ? 0.82 : 0.22;
     else if (musicLevel > 0.02) ledMat.emissiveIntensity = 0.2 + musicLevel * (0.34 + beatPulse * 1.4 + speakerBeatAccent * beatPulse * 0.7);
     else ledMat.emissiveIntensity = 0.12 + 0.14 * (0.5 + 0.5 * Math.sin(time * Math.PI * 0.8));
-    speakerBody.scale.set(1 + beat * 0.006, 1, 1 + beat * 0.006);
+    speakerBody.scale.set(
+      speakerBodyBaseScale.x * (1 + beat * 0.006),
+      speakerBodyBaseScale.y,
+      speakerBodyBaseScale.z * (1 + beat * 0.006),
+    );
 
     if (keyPress > 0) {
       keyPress = Math.max(0, keyPress - dt);
