@@ -45,6 +45,8 @@ export type DeskScene = {
 const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Serif CJK SC",sans-serif';
 const DESK_Y = 0.75;
 const POSTER_SCALE = 0.8;
+const POSTER_LEAN = 0.26;
+const BACK_WALL_Z = -0.62;
 
 function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, srgb = true) {
   const canvas = document.createElement("canvas");
@@ -230,7 +232,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     texture.repeat.set(5, 1.7);
   }, texture => { wallMat.normalMap = texture; wallMat.needsUpdate = true; });
   const backWall = mesh(track(new THREE.PlaneGeometry(10, 3.4)), wallMat, false);
-  backWall.position.set(0, 1.7, -0.62);
+  backWall.position.set(0, 1.7, BACK_WALL_Z);
   scene.add(backWall);
   const sideWall = mesh(track(new THREE.PlaneGeometry(6, 3.4)), wallMat, false);
   sideWall.rotation.y = Math.PI / 2;
@@ -443,9 +445,14 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
 
   // Blender 木质相框；照片单独显示，保留清晰度和聚焦平面。
   const poster = new THREE.Group();
-  poster.position.set(0.53, DESK_Y + POSTER_SCALE * (0.2125 * Math.cos(0.11) + 0.011 * Math.sin(0.11)), -0.45);
+  // 底边立在桌上，上沿斜靠后墙。
+  poster.position.set(
+    0.53,
+    DESK_Y + POSTER_SCALE * (0.2125 * Math.cos(POSTER_LEAN) + 0.011 * Math.sin(POSTER_LEAN)),
+    BACK_WALL_Z + 0.002 + POSTER_SCALE * (0.2125 * Math.sin(POSTER_LEAN) + 0.011 * Math.cos(POSTER_LEAN)),
+  );
   poster.scale.setScalar(POSTER_SCALE);
-  poster.rotation.x = -0.11;
+  poster.rotation.x = -POSTER_LEAN;
   const posterArt = new THREE.Mesh(track(new THREE.PlaneGeometry(0.28875, 0.385)), track(new THREE.MeshBasicMaterial({ color: 0xcfcdc8, toneMapped: false })));
   lateTexture("/desk/admission-notice.webp", texture => {
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -564,6 +571,8 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     }, undefined, error => console.error('Failed to load desk model', url, error));
   };
   loadDeskModel('/desk/models/wooden-photo-frame.glb?v=2', poster, object => {
+    // 靠墙摆放，不需要背后的支架。
+    if (/easel/i.test(object.name)) object.visible = false;
     if (object.name === 'Protective_glass' || object.name === 'Protective glass') {
       object.castShadow = false;
       object.receiveShadow = false;
@@ -1047,7 +1056,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       const middle = start[start.length - 1].clone().lerp(tail, 0.5);
       middle.y = DESK_Y + radius;
       middle.z -= 0.03;
-      // 音箱线从相框背后的支架下面绕过去，不穿过相框。
+      // 音箱线从相框底边和墙之间的空隙绕过去，不穿过相框。
       const via = index === 1 ? [-0.2, 0.21].map((x, i) => {
         const point = poster.localToWorld(new THREE.Vector3(x, -0.2125, -0.07));
         point.y = DESK_Y + radius * (i === 0 ? 3 : 1);
@@ -1153,7 +1162,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const clearHold=()=>window.clearTimeout(holdTimer);
   const layoutObjects = new Map<string, THREE.Object3D>([...Array.from(hotspots.entries()).filter(([kind]) => kind !== "scissors"), ["phoneStand", phoneStand], ["penCup", penCup], ["poster", poster], ["pen", pen], ["bookshelf", bookshelf]]);
   // 默认摆放改动后换版本号，避免旧的本地摆放把物品放回重叠的位置。
-  const layoutKey = "desk-layout-v2";
+  const layoutKey = "desk-layout-v3";
   try {
     const saved = JSON.parse(localStorage.getItem(layoutKey) || "null");
     if (saved?.version === 1 && saved.objects) {
