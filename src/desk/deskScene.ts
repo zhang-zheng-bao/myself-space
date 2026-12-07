@@ -44,6 +44,7 @@ export type DeskScene = {
 
 const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Serif CJK SC",sans-serif';
 const DESK_Y = 0.75;
+const POSTER_SCALE = 0.8;
 
 function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, srgb = true) {
   const canvas = document.createElement("canvas");
@@ -95,6 +96,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const { canvas } = options;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   const mobile = Math.min(window.innerWidth, window.innerHeight) < 600;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -243,7 +245,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   sideSkirting.position.set(-1.89, 0.045, 1.9415);
   scene.add(sideSkirting);
 
-  // 窗外的晚霞与虚化树影只改变窗外光，不覆盖桌面物件。
+  // 窗外的晚霞、远处山林和樱花只改变窗外光，不覆盖桌面物件。
   const dayTex = track(canvasTexture(1024, 768, (ctx, w, h) => {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, "#c07767");
@@ -293,22 +295,118 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       ctx.fill();
     };
     ctx.save();
-    ctx.filter = "blur(8px)";
-    hill(h * 0.96, "#77604d", h * 0.035, 13);
-    hill(h * 0.985, "#665643", h * 0.02, 21);
+    ctx.filter = "blur(12px)";
+    hill(h * 0.93, "rgba(133,90,96,.25)", h * 0.05, 13);
+    hill(h * 0.975, "rgba(91,63,70,.45)", h * 0.028, 21);
     ctx.restore();
     ctx.save();
-    ctx.filter = "blur(10px)";
-    for (let i = 0; i < 16; i += 1) {
-      const x = rand() * w;
-      const y = h * (0.96 + rand() * 0.04);
-      const radius = 12 + rand() * 30;
-      ctx.fillStyle = i % 3 ? "rgba(103,91,65,.24)" : "rgba(112,81,91,.2)";
+    ctx.filter = "blur(5px)";
+    const treeRand = seeded(89);
+    for (let i = 0; i < 34; i += 1) {
+      const x = treeRand() * w;
+      if (x > w * 0.34 && x < w * 0.74) continue;
+      const base = h * (0.965 + treeRand() * 0.035);
+      const crown = 16 + treeRand() * 36;
+      ctx.fillStyle = i % 3 ? "rgba(103,68,73,.32)" : "rgba(143,91,91,.26)";
       ctx.beginPath();
-      ctx.ellipse(x, y, radius * 1.4, radius * 0.75, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, base - crown * 0.38, crown * 0.56, crown * 0.54, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(x - 1.2, base - crown * 0.34, 2.4, crown * 0.42);
+    }
+    ctx.restore();
+
+    const blossomRand = seeded(2026);
+    const blossomClusters = [
+      { x: -8, y: 88, radius: 122, flowers: 72 },
+      { x: 102, y: 198, radius: 108, flowers: 82 },
+      { x: 248, y: 48, radius: 92, flowers: 60 },
+      { x: 322, y: 286, radius: 78, flowers: 36 },
+      { x: w + 8, y: 86, radius: 124, flowers: 72 },
+      { x: w - 102, y: 198, radius: 108, flowers: 82 },
+      { x: w - 248, y: 48, radius: 94, flowers: 60 },
+      { x: w - 322, y: 284, radius: 78, flowers: 36 },
+      { x: w * 0.52, y: 32, radius: 60, flowers: 28 },
+      { x: -12, y: 420, radius: 104, flowers: 68 },
+      { x: 92, y: 536, radius: 96, flowers: 72 },
+      { x: 224, y: 430, radius: 84, flowers: 56 },
+      { x: w + 12, y: 420, radius: 104, flowers: 68 },
+      { x: w - 92, y: 536, radius: 96, flowers: 72 },
+      { x: w - 224, y: 430, radius: 84, flowers: 56 },
+    ];
+    const drawBranch = (x: number, y: number, angle: number, length: number, width: number, depth: number) => {
+      const dx = Math.cos(angle) * length;
+      const dy = Math.sin(angle) * length;
+      const endX = x + dx;
+      const endY = y + dy;
+      const bend = (blossomRand() - 0.5) * length * 0.06;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + dx * 0.48 - Math.sin(angle) * bend, y + dy * 0.48 + Math.cos(angle) * bend, endX, endY);
+      ctx.strokeStyle = depth > 1 ? "rgba(73,43,38,.94)" : "rgba(96,55,48,.92)";
+      ctx.lineWidth = width;
+      ctx.lineCap = "round";
+      ctx.stroke();
+      if (depth === 0) return;
+      for (const side of [-1, 1]) {
+        const t = 0.38 + blossomRand() * 0.32;
+        drawBranch(
+          x + dx * t,
+          y + dy * t,
+          angle + side * (0.4 + blossomRand() * 0.34),
+          length * (0.44 + blossomRand() * 0.16),
+          width * 0.58,
+          depth - 1,
+        );
+      }
+    };
+    ctx.save();
+    drawBranch(-48, 174, 0.17, 400, 19, 3);
+    drawBranch(38, -42, 0.78, 390, 14, 3);
+    drawBranch(w + 35, 92, 2.72, 415, 19, 3);
+    drawBranch(w * 0.82, -36, 2.06, 350, 12, 2);
+    drawBranch(-42, 422, 0.2, 440, 22, 3);
+    drawBranch(-30, 570, -0.56, 300, 14, 2);
+    drawBranch(w + 42, 422, 2.94, 440, 22, 3);
+    drawBranch(w + 30, 570, 3.7, 300, 14, 2);
+    ctx.restore();
+    ctx.save();
+    ctx.filter = "blur(8px)";
+    for (const cluster of blossomClusters) {
+      ctx.fillStyle = "rgba(244,182,194,.2)";
+      ctx.beginPath();
+      ctx.ellipse(cluster.x, cluster.y, cluster.radius, cluster.radius * 0.68, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
+    for (const cluster of blossomClusters) {
+      for (let i = 0; i < cluster.flowers; i += 1) {
+        const angle = blossomRand() * Math.PI * 2;
+        const distance = Math.sqrt(blossomRand()) * cluster.radius;
+        const flowerX = cluster.x + Math.cos(angle) * distance;
+        const flowerY = cluster.y + Math.sin(angle) * distance * 0.68;
+        const petalSize = 4 + blossomRand() * 3.2;
+        ctx.save();
+        ctx.translate(flowerX, flowerY);
+        ctx.rotate(blossomRand() * Math.PI * 2);
+        for (let petal = 0; petal < 5; petal += 1) {
+          ctx.save();
+          ctx.rotate((petal * Math.PI * 2) / 5);
+          ctx.beginPath();
+          ctx.ellipse(0, -petalSize * 0.58, petalSize * 0.42, petalSize * 0.76, 0, 0, Math.PI * 2);
+          ctx.fillStyle = petal % 2 ? "#f4b6c2" : "#f9d3dc";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,221,156,.86)";
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = "rgba(255,221,156,.95)";
+        ctx.beginPath();
+        ctx.arc(0, 0, petalSize * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
   }));
   const windowGroup = new THREE.Group();
   windowGroup.position.set(-0.78, 1.38, -0.61);
@@ -327,6 +425,62 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const sill = mesh(rbox(1.28, 0.03, 0.14, 0.008), frameMat);
   sill.position.set(0, -0.475, 0.06);
   windowGroup.add(sill);
+  const petalState: { x: number; y: number; speed: number; phase: number; sway: number; rotation: number; spin: number; size: number; tint: number }[] = [];
+  const petalRandom = seeded(714);
+  const petalDummy = new THREE.Object3D();
+  let petalMesh: THREE.InstancedMesh | null = null;
+  if (!mobile && !reducedMotion) {
+    const petalTexture = track(canvasTexture(48, 48, (ctx, w, h) => {
+      const glow = ctx.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w * 0.48);
+      glow.addColorStop(0, "rgba(249,211,220,1)");
+      glow.addColorStop(0.76, "rgba(244,182,194,.96)");
+      glow.addColorStop(1, "rgba(255,211,147,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h / 2, w * 0.25, h * 0.43, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,221,156,.9)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }));
+    const petalGeometry = track(new THREE.PlaneGeometry(0.028, 0.02));
+    const petalMaterial = track(new THREE.MeshBasicMaterial({
+      map: petalTexture,
+      side: THREE.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }));
+    petalMesh = track(new THREE.InstancedMesh(petalGeometry, petalMaterial, 16));
+    petalMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    petalMesh.frustumCulled = false;
+    petalMesh.castShadow = false;
+    petalMesh.receiveShadow = false;
+    petalMesh.renderOrder = 1;
+    for (let i = 0; i < 16; i += 1) {
+      const particle = {
+        x: (petalRandom() - 0.5) * 0.96,
+        y: (petalRandom() - 0.5) * 0.7,
+        speed: 0.035 + petalRandom() * 0.026,
+        phase: petalRandom() * Math.PI * 2,
+        sway: 0.008 + petalRandom() * 0.017,
+        rotation: petalRandom() * Math.PI * 2,
+        spin: (petalRandom() - 0.5) * 0.9,
+        size: 0.7 + petalRandom() * 0.7,
+        tint: [0xffffff, 0xfff0f1, 0xffffe7][i % 3],
+      };
+      petalState.push(particle);
+      petalDummy.position.set(particle.x, particle.y, 0.012);
+      petalDummy.rotation.set(0, 0, particle.rotation);
+      petalDummy.scale.set(particle.size, particle.size, 1);
+      petalDummy.updateMatrix();
+      petalMesh.setMatrixAt(i, petalDummy.matrix);
+      petalMesh.setColorAt(i, new THREE.Color(particle.tint));
+    }
+    petalMesh.instanceMatrix.needsUpdate = true;
+    if (petalMesh.instanceColor) petalMesh.instanceColor.needsUpdate = true;
+    windowGroup.add(petalMesh);
+  }
   scene.add(windowGroup);
 
   const wainscotMat = pbrMaterial("oak_veneer_01", 6, 1, 0x7a4826, 0x7a4826, { roughness: 0.82, metalness: 0 });
@@ -442,7 +596,8 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
 
   // Blender 木质相框；照片单独显示，保留清晰度和聚焦平面。
   const poster = new THREE.Group();
-  poster.position.set(0.53, DESK_Y + 0.2125 * Math.cos(0.11) + 0.011 * Math.sin(0.11), -0.45);
+  poster.position.set(0.53, DESK_Y + POSTER_SCALE * (0.2125 * Math.cos(0.11) + 0.011 * Math.sin(0.11)), -0.45);
+  poster.scale.setScalar(POSTER_SCALE);
   poster.rotation.x = -0.11;
   const posterArt = new THREE.Mesh(track(new THREE.PlaneGeometry(0.28875, 0.385)), track(new THREE.MeshBasicMaterial({ color: 0xcfcdc8, toneMapped: false })));
   lateTexture("/desk/admission-notice.webp", texture => {
