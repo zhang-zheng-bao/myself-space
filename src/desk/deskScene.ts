@@ -109,7 +109,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTexture;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = 0.25;
 
   const camera = new THREE.PerspectiveCamera(41, 1, 0.02, 20);
   const homeTarget = new THREE.Vector3(0, 0.77, -0.07);
@@ -202,12 +202,12 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   };
 
   /* ---------------- 房间 ---------------- */
-  const floor = mesh(track(new THREE.PlaneGeometry(10, 10)), pbrMaterial("laminate_floor_02", 5, 5, 0x9c6a42, 0x7a4e2c), false);
+  const floor = mesh(track(new THREE.PlaneGeometry(10, 10)), pbrMaterial("laminate_floor_02", 5, 5, 0xe6b77c, 0xc28c58), false);
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 
   const limeWashMap = track(canvasTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = "#e2c49c";
+    ctx.fillStyle = "#c7b6a6";
     ctx.fillRect(0, 0, w, h);
     const rand = seeded(32);
     for (let i = 0; i < 56; i += 1) {
@@ -215,15 +215,15 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       const y = rand() * h;
       const radius = 18 + rand() * 62;
       const wash = ctx.createRadialGradient(x, y, 0, x, y, radius);
-      wash.addColorStop(0, `rgba(185,142,98,${0.04 + rand() * 0.08})`);
-      wash.addColorStop(1, "rgba(185,142,98,0)");
+      wash.addColorStop(0, `rgba(124,92,66,${0.14 + rand() * 0.1})`);
+      wash.addColorStop(1, "rgba(124,92,66,0)");
       ctx.fillStyle = wash;
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
   }));
   limeWashMap.wrapS = limeWashMap.wrapT = THREE.RepeatWrapping;
   limeWashMap.repeat.set(5, 1.7);
-  const wallMat = std({ color: 0xd8b58c, map: limeWashMap, roughness: 0.95, normalScale: new THREE.Vector2(0.25, 0.25) });
+  const wallMat = std({ color: 0xb4a38f, map: limeWashMap, roughness: 0.95, normalScale: new THREE.Vector2(0.25, 0.25) });
   lateTexture("/desk/textures/white_plaster_02_nor.webp", texture => {
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(5, 1.7);
@@ -247,10 +247,19 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const dayTex = track(canvasTexture(1024, 768, (ctx, w, h) => {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, "#c07767");
-    sky.addColorStop(0.55, "#eed28f");
-    sky.addColorStop(0.75, "#b7826b");
+    sky.addColorStop(0.42, "#c07767");
+    sky.addColorStop(0.7, "#e5a579");
+    sky.addColorStop(0.86, "#eed28f");
+    sky.addColorStop(0.92, "#fff0b2");
+    sky.addColorStop(0.97, "#b7826b");
     sky.addColorStop(1, "#6a5a4a");
     ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    const horizonGlow = ctx.createRadialGradient(w * 0.56, h * 0.9, 0, w * 0.56, h * 0.9, h * 0.2);
+    horizonGlow.addColorStop(0, "rgba(255,241,188,.62)");
+    horizonGlow.addColorStop(0.34, "rgba(255,204,132,.36)");
+    horizonGlow.addColorStop(1, "rgba(255,180,105,0)");
+    ctx.fillStyle = horizonGlow;
     ctx.fillRect(0, 0, w, h);
     const rand = seeded(7);
     ctx.save();
@@ -285,16 +294,16 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     };
     ctx.save();
     ctx.filter = "blur(8px)";
-    hill(h * 0.83, "#77604d", h * 0.08, 13);
-    hill(h * 0.9, "#665643", h * 0.055, 21);
+    hill(h * 0.96, "#77604d", h * 0.035, 13);
+    hill(h * 0.985, "#665643", h * 0.02, 21);
     ctx.restore();
     ctx.save();
-    ctx.filter = "blur(16px)";
-    for (let i = 0; i < 22; i += 1) {
+    ctx.filter = "blur(10px)";
+    for (let i = 0; i < 16; i += 1) {
       const x = rand() * w;
-      const y = h * (0.82 + rand() * 0.18);
-      const radius = 20 + rand() * 54;
-      ctx.fillStyle = i % 3 ? "rgba(103,91,65,.42)" : "rgba(112,81,91,.38)";
+      const y = h * (0.96 + rand() * 0.04);
+      const radius = 12 + rand() * 30;
+      ctx.fillStyle = i % 3 ? "rgba(103,91,65,.24)" : "rgba(112,81,91,.2)";
       ctx.beginPath();
       ctx.ellipse(x, y, radius * 1.4, radius * 0.75, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -303,10 +312,10 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   }));
   const windowGroup = new THREE.Group();
   windowGroup.position.set(-0.78, 1.38, -0.61);
-  const glass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.1, 0.84)), track(new THREE.MeshBasicMaterial({ map: dayTex, toneMapped: false })));
+  const glass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.1, 0.84)), track(new THREE.MeshBasicMaterial({ map: dayTex, toneMapped: false, fog: false })));
   glass.position.z = 0.001;
   windowGroup.add(glass);
-  const frameMat = std({ color: 0x6b4223, roughness: 0.6 });
+  const frameMat = std({ color: 0x845a3a, roughness: 0.6 });
   const frameParts: [number, number, number, number][] = [
     [1.18, 0.04, 0, 0.44], [1.18, 0.04, 0, -0.44], [0.04, 0.92, -0.57, 0], [0.04, 0.92, 0.57, 0], [0.022, 0.84, 0, 0],
   ];
@@ -346,6 +355,11 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
 
   const windowLightMap = track(canvasTexture(512, 512, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
+    const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.64);
+    glow.addColorStop(0, "rgba(255,190,116,.24)");
+    glow.addColorStop(1, "rgba(255,170,96,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
     for (const [x, y] of [[32, 32], [270, 32], [32, 270], [270, 270]]) {
       const pane = ctx.createRadialGradient(x + 104, y + 104, 24, x + 104, y + 104, 168);
       pane.addColorStop(0, "rgba(255,220,156,1)");
@@ -354,15 +368,15 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       ctx.fillStyle = pane;
       ctx.fillRect(x, y, 210, 210);
     }
-    ctx.fillStyle = "rgba(53,31,20,.96)";
+    ctx.fillStyle = "rgba(20,10,4,.98)";
     ctx.fillRect(246, 0, 20, h);
     ctx.fillRect(0, 246, w, 20);
-    ctx.fillStyle = "rgba(82,49,29,.8)";
-    ctx.fillRect(0, 0, w, 12);
-    ctx.fillRect(0, h - 12, w, 12);
-    ctx.fillRect(0, 0, 12, h);
-    ctx.fillRect(w - 12, 0, 12, h);
-  }));
+    ctx.fillStyle = "rgba(82,49,29,.65)";
+    ctx.fillRect(0, 0, w, 8);
+    ctx.fillRect(0, h - 8, w, 8);
+    ctx.fillRect(0, 0, 8, h);
+    ctx.fillRect(w - 8, 0, 8, h);
+  }, false));
 
   // 桌面左后方的小型透明书架，底板直接落在桌面上。
   const bookshelf = new THREE.Group();
@@ -446,7 +460,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   addHotspot("poster", poster, posterArt, 0);
 
   /* ---------------- 书桌 ---------------- */
-  const deskMat = pbrMaterial("oak_veneer_01", 2, 1, 0xc08452, 0x9a6438, { roughness: 1 });
+  const deskMat = pbrMaterial("oak_veneer_01", 2, 1, 0xf2bc62, 0xc5924f, { roughness: 1 });
   const deskTop = mesh(rbox(1.7, 0.03, 0.86, 0.005), deskMat);
   deskTop.position.set(0, DESK_Y - 0.015, -0.17);
   scene.add(deskTop);
@@ -883,9 +897,9 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   scene.add(lampGlow);
 
   /* ---------------- 白天的自然光：窗户一侧的柔和日光 + 天光 ---------------- */
-  const hemi = new THREE.HemisphereLight(0xffc58a, 0x3a2414, 0.45);
+  const hemi = new THREE.HemisphereLight(0xffc58a, 0x3a2414, 0.3);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffd19a, 1.5);
+  const sun = new THREE.DirectionalLight(0xffd7a0, 1.4);
   sun.position.set(-2.2, 1.6, 0.9);
   sun.target.position.set(0, DESK_Y, -0.15);
   sun.castShadow = true;
@@ -900,9 +914,9 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   sun.shadow.normalBias = 0.012;
   sun.shadow.radius = 7;
   scene.add(sun, sun.target);
-  const windowLight = new THREE.SpotLight(0xffdfa8, 1.2, 5, 0.5, 0.6, 2);
+  const windowLight = new THREE.SpotLight(0xffe8c8, 150, 5, 0.12, 0.6, 2);
   windowLight.position.set(-1.6, 1.9, 1.2);
-  windowLight.target.position.set(0.35, 1.25, -0.6);
+  windowLight.target.position.set(0.086, 1.08, -0.6);
   windowLight.map = windowLightMap;
   windowLight.castShadow = true;
   windowLight.shadow.mapSize.set(512, 512);
