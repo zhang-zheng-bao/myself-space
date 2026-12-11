@@ -109,7 +109,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTexture;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 0.32;
 
   const camera = new THREE.PerspectiveCamera(41, 1, 0.02, 20);
   const homeTarget = new THREE.Vector3(0, 0.77, -0.07);
@@ -164,11 +164,12 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     }, undefined, () => { /* 贴图缺失时保留纯色 */ });
   };
   /** 先用 tint 纯色显示，贴图到货后换成 color × 贴图。 */
-  const pbrMaterial = (name: string, repeatX: number, repeatY: number, color: number, tint: number, params: THREE.MeshStandardMaterialParameters = {}) => {
+  const pbrMaterial = (name: string, repeatX: number, repeatY: number, color: number, tint: number, params: THREE.MeshStandardMaterialParameters = {}, rotation = 0) => {
     const material = std({ color: tint, roughness: 0.8, ...params });
     const load = (suffix: string, slots: MapSlot[], srgb = false) => lateTexture(`/desk/textures/${name}_${suffix}.webp`, texture => {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.repeat.set(repeatX, repeatY);
+      texture.rotation = rotation;
       texture.anisotropy = 8;
       if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
     }, texture => {
@@ -202,11 +203,11 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   };
 
   /* ---------------- 房间 ---------------- */
-  const floor = mesh(track(new THREE.PlaneGeometry(10, 10)), pbrMaterial("laminate_floor_02", 5, 5, 0xddd3c6, 0xb6a48f), false);
+  const floor = mesh(track(new THREE.PlaneGeometry(10, 10)), pbrMaterial("laminate_floor_02", 5, 5, 0xc6a387, 0xb6a48f), false);
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 
-  const wallMat = std({ color: 0xf3f1ec, roughness: 0.95, normalScale: new THREE.Vector2(0.25, 0.25) });
+  const wallMat = std({ color: 0xc7b6ad, roughness: 0.95, normalScale: new THREE.Vector2(0.25, 0.25) });
   lateTexture("/desk/textures/white_plaster_02_nor.webp", texture => {
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(5, 1.7);
@@ -222,7 +223,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   skirting.position.set(0, 0.045, -0.61);
   scene.add(skirting);
 
-  // 窗：玻璃是一张白天的天光贴图（天空加窗外虚化的树影），外加白色窗框、窗台和一侧纱帘。
+  // 窗外日光实景；程序绘制的天空在图片加载前提供占位。
   const dayTex = track(canvasTexture(1024, 768, (ctx, w, h) => {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, "#eaf2f8");
@@ -245,6 +246,23 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const windowGroup = new THREE.Group();
   windowGroup.position.set(-0.78, 1.38, -0.61);
   const glass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.1, 0.84)), track(new THREE.MeshBasicMaterial({ map: dayTex, toneMapped: false })));
+  lateTexture("/desk/textures/window-garden-daylight.png", texture => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    // 居中裁切到玻璃比例，避免拉伸窗外景物。
+    const imageAspect = texture.image.width / texture.image.height;
+    const windowAspect = 1.1 / 0.84;
+    if (imageAspect > windowAspect) {
+      texture.repeat.x = windowAspect / imageAspect;
+      texture.offset.x = (1 - texture.repeat.x) / 2;
+    } else {
+      texture.repeat.y = imageAspect / windowAspect;
+      texture.offset.y = (1 - texture.repeat.y) / 2;
+    }
+  }, texture => {
+    glass.material.map = texture;
+    glass.material.needsUpdate = true;
+  });
   glass.position.z = 0.001;
   windowGroup.add(glass);
   const frameMat = std({ color: 0xf7f6f3, roughness: 0.5 });
@@ -327,14 +345,14 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const poster = new THREE.Group();
   poster.position.set(0.53, DESK_Y + 0.2125 * Math.cos(0.11) + 0.011 * Math.sin(0.11), -0.45);
   poster.rotation.x = -0.11;
-  const posterArt = new THREE.Mesh(track(new THREE.PlaneGeometry(0.28875, 0.385)), track(new THREE.MeshBasicMaterial({ color: 0xcfcdc8, toneMapped: false })));
+  const posterArt = new THREE.Mesh(track(new THREE.PlaneGeometry(0.28875, 0.385)), std({ color: 0xbfb3a4, roughness: 0.94 }));
   lateTexture("/desk/admission-notice.webp", texture => {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   }, texture => {
-    const material = posterArt.material as THREE.MeshBasicMaterial;
+    const material = posterArt.material;
     material.map = texture;
-    material.color.setHex(0xd2d2d2);
+    material.color.setHex(0xebe4dc);
     material.needsUpdate = true;
   });
   posterArt.position.z = 0.003;
@@ -343,7 +361,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   addHotspot("poster", poster, posterArt, 0);
 
   /* ---------------- 书桌 ---------------- */
-  const deskMat = pbrMaterial("oak_veneer_01", 2, 1, 0xe9dccb, 0xd0b48f, { roughness: 1 });
+  const deskMat = pbrMaterial("oak_veneer_01", 3, 1.6, 0xe9d3b8, 0xd0b48f, { roughness: 1 });
   const deskTop = mesh(rbox(1.7, 0.03, 0.86, 0.005), deskMat);
   deskTop.position.set(0, DESK_Y - 0.015, -0.17);
   scene.add(deskTop);
@@ -445,6 +463,10 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     }, undefined, error => console.error('Failed to load desk model', url, error));
   };
   loadDeskModel('/desk/models/wooden-photo-frame.glb?v=2', poster, object => {
+    if (object.material instanceof THREE.MeshStandardMaterial && object.material.name === 'Natural oak wood') {
+      object.material.color.setHex(0xd7c5ae);
+      object.material.roughness = 0.64;
+    }
     if (object.name === 'Protective_glass' || object.name === 'Protective glass') {
       object.castShadow = false;
       object.receiveShadow = false;
@@ -694,7 +716,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     ctx.fillText("N O T E S", w / 2, h * 0.51);
   }));
   const notebook = new THREE.Group();
-  notebook.position.set(0.66, DESK_Y, -0.05);
+  notebook.position.set(0.29, DESK_Y, -0.09);
   notebook.rotation.y = -0.16;
   const paper = mesh(rbox(0.146, 0.012, 0.206, 0.002), std({ color: 0xfaf8f2, roughness: 0.9 }));
   paper.position.set(0.002, 0.0075, 0);
@@ -710,7 +732,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   band.position.set(0.058, 0.0082, 0);
   notebook.add(band);
   const pen = new THREE.Group();
-  pen.position.set(0.105, 0.005, 0.0);
+  pen.position.set(-0.105, 0.005, 0.0);
   pen.rotation.y = -0.1;
   const penBody = mesh(track(new THREE.CylinderGeometry(0.0045, 0.0045, 0.14, 20)), std({ color: 0xf2f2f0, metalness: 0.2, roughness: 0.35 }));
   penBody.rotation.x = Math.PI / 2;
@@ -780,12 +802,12 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   scene.add(lampGlow);
 
   /* ---------------- 白天的自然光：窗户一侧的柔和日光 + 天光 ---------------- */
-  const hemi = new THREE.HemisphereLight(0xf8f6f1, 0xc9bfb0, 0.65);
+  const hemi = new THREE.HemisphereLight(0xfff1e3, 0xc2a78a, 0.80);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff3e4, 1.75);
+  const sun = new THREE.DirectionalLight(0xffdfac, 0.35);
   sun.position.set(-1.5, 2.3, 0.7);
   sun.target.position.set(0, DESK_Y, -0.15);
-  sun.castShadow = true;
+  sun.castShadow = false;
   sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
   sun.shadow.camera.left = -1.3;
   sun.shadow.camera.right = 1.3;
@@ -798,9 +820,27 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   sun.shadow.radius = 7;
   scene.add(sun, sun.target);
 
+  // Project the same soft window/foliage pattern onto the room and its objects.
+  // A light map keeps shadows attached to surfaces as the visitor moves the camera.
+  const windowSun = new THREE.SpotLight(0xffdeb9, 4.2, 10, 0.38, 0.32, 0);
+  windowSun.position.set(-1.55, 1.80, 1.40);
+  windowSun.target.position.set(-0.04, 0.75, -0.31);
+  lateTexture("/desk/textures/window-canopy.webp", texture => {
+    texture.anisotropy = 4;
+  }, texture => { windowSun.map = texture; });
+  windowSun.castShadow = true;
+  windowSun.shadow.mapSize.set(1024, 1024);
+  windowSun.shadow.camera.near = 0.1;
+  windowSun.shadow.camera.far = 8;
+  windowSun.shadow.bias = -0.00015;
+  windowSun.shadow.normalBias = 0.003;
+  windowSun.shadow.radius = 4;
+  windowSun.shadow.intensity = 0.70;
+  scene.add(windowSun, windowSun.target);
+
   /* ---------------- 杯子和热气 ---------------- */
   const mug = new THREE.Group();
-  mug.position.set(0.4, DESK_Y, -0.15);
+  mug.position.set(0.54, DESK_Y, -0.10);
   loadDeskModel('/desk/models/reference-tumbler.glb?v=3', mug);
   scene.add(mug);
   addHotspot("mug", mug, mug, 0.01);
@@ -965,7 +1005,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   });
 
   const penCup = new THREE.Group();
-  penCup.position.set(-0.71, DESK_Y, -0.1);
+  penCup.position.set(-0.64, DESK_Y, -0.32);
   const cupProfile = [
     new THREE.Vector2(0, 0), new THREE.Vector2(0.03, 0), new THREE.Vector2(0.032, 0.003), new THREE.Vector2(0.032, 0.09),
     new THREE.Vector2(0.0295, 0.09), new THREE.Vector2(0.0295, 0.006), new THREE.Vector2(0, 0.006),
