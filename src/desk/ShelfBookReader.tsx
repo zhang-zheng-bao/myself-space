@@ -56,7 +56,8 @@ export default function ShelfBookReader({ scene, index, title, onClosed, childre
       const y = source ? (source.top - rect.top) * (1 - travel) : 0;
       book.style.transform = `translate3d(${x}px,${y}px,0) scale(${scaleX},${scaleY})`;
       board.style.transform = `perspective(1600px) rotateY(${-180 * unfold}deg)`;
-      board.style.opacity = String(1 - phase(time, .88, 1));
+      board.dataset.face = unfold < .5 ? "front" : "back";
+      board.style.setProperty("--lining-opacity", String(1 - phase(time, .88, 1)));
       const hidden = offset * (1 + Math.min(0, Math.cos(Math.PI * unfold)));
       paper.style.clipPath = time === 1 ? "none" : `inset(0 0 0 ${hidden}px)`;
       paper.inert = time !== 1;

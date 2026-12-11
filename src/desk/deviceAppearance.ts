@@ -8,6 +8,9 @@ export const homeApps: Record<HomeDevice, HomeApp[]> = {
   tablet: ['photos:相册','videos:视频','works:作品','posts:图文','slides:演示'].map((v,i) => ({id:v.split(':')[0],label:v.split(':')[1],x:112+i*170,y:300,size:76})),
   phone: [{id:'wechat',label:'微信',x:84,y:728,size:64},{id:'music',label:'音乐',x:252,y:728,size:64}],
 };
+export const laptopDesktopApps = homeApps.laptop.map((app, index) => ({
+  ...app, x: 30, y: 52 + index * 89, size: 50,
+}));
 export const wallpaperUrl = wallpaperImage;
 const uri = (svg: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 // Embed the bitmap so SVG images also render it in Three.js canvas textures.
@@ -22,7 +25,8 @@ const glyphs = import.meta.glob<string>('./assets/tdesign/*.svg', {
 });
 function iconMarkup(id:string,x:number,y:number,size:number) {
  const c=iconColors[id]||iconColors.works;
- return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 100 100"><defs><linearGradient id="i-${id}" x2=".3" y2="1"><stop stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs><rect x="2" y="2" width="96" height="96" rx="23" fill="url(#i-${id})" stroke="#ffffff" stroke-opacity=".35"/>${glyphs[`./assets/tdesign/${id}.svg`]}</svg>`;
+ const gradient = `icon-${id}-${x}-${y}`;
+ return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 100 100"><defs><linearGradient id="${gradient}" x1="0%" y1="0%" x2="28%" y2="100%"><stop stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs><rect x="2" y="2" width="96" height="96" rx="23" fill="url(#${gradient})" stroke="#ffffff" stroke-opacity=".35"/>${glyphs[`./assets/tdesign/${id}.svg`]}</svg>`;
 }
 export const appIconUrl = (id:string) => uri(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${iconMarkup(id,0,0,100)}</svg>`);
 export function homeScreenUrl(device:HomeDevice, time=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})) {
@@ -30,8 +34,19 @@ export function homeScreenUrl(device:HomeDevice, time=new Date().toLocaleTimeStr
  const text=(x:number,y:number,value:string,size=16,extra='')=>`<text x="${x}" y="${y}" font-size="${size}" ${extra}>${value}</text>`;
  let ui='';
  if(device==='laptop') {
-  ui='<rect width="1024" height="28" fill="#182335" fill-opacity=".38"/>'+text(22,20,'　 访达　 文件　 编辑　 显示　 前往　 窗口　 帮助',13)+text(1004,20,'⌕　 ▰　 ◉　 Wi-Fi　 '+time,12,'text-anchor="end"')+'<rect x="324" y="540" width="376" height="76" rx="19" fill="#fff" fill-opacity=".23" stroke="#fff" stroke-opacity=".3"/>';
-  homeApps.laptop.forEach((a,i)=>{ui+=iconMarkup(a.id,920,58+i*88,46)+text(943,120+i*88,a.label,14,'text-anchor="middle"');});
+  ui = `<rect width="1024" height="28" fill="#182335" fill-opacity=".38"/>
+    <g transform="translate(19 5) scale(.8)">
+      <path d="M12 5C12 2.7 14.3.6 16.6.3c.2 2.5-1.9 4.9-4.6 4.7Zm6.7 2.5c-3.5 2.1-3 6.7.6 8.1-.8 2.1-2.6 5.8-4.7 5.8-1.2 0-1.8-.8-3.3-.8s-2.3.8-3.5.8c-2.5 0-5.8-5.7-5.8-10C2 7.8 4.3 5.2 7.4 5.2c1.6 0 2.8.9 4 .9 1.4 0 2.5-1 4.2-1 1.3 0 2.5.6 3.1 2.4Z"/>
+    </g>
+    ${text(45,20,'访达　 文件　 编辑　 显示　 前往　 窗口　 帮助',13)}
+    <g transform="translate(879 7)" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round">
+      <circle cx="5" cy="5" r="4"/><path d="m8 8 4 4"/>
+      <rect x="26" y="2" width="17" height="9" rx="2"/><rect x="28" y="4" width="12" height="5" rx="1" fill="white" stroke="none"/><path d="M45 5v3"/>
+      <path d="M60 4q7-6 14 0m-11 3q4-3.5 8 0m-6 3q2-1.8 4 0"/><circle cx="67" cy="12" r="1" fill="white" stroke="none"/>
+    </g>
+    ${text(1004,20,time,12,'text-anchor="end"')}
+    <rect x="324" y="540" width="376" height="76" rx="19" fill="#fff" fill-opacity=".23" stroke="#fff" stroke-opacity=".3"/>`;
+  laptopDesktopApps.forEach(a=>{ui+=iconMarkup(a.id,a.x,a.y,a.size)+text(a.x+a.size/2,a.y+a.size+17,a.label,14,'text-anchor="middle"');});
  } else {
   ui=text(26,32,time,15)+text(w-26,32,device==='phone'?'5G · 86%':'Wi-Fi · 86%',14,'text-anchor="end"');
   ui+=text(device==='phone'?200:76,device==='phone'?190:170,time,device==='phone'?80:86,device==='phone'?'text-anchor="middle" font-weight="200"':'font-weight="200"');

@@ -10,7 +10,7 @@ import AssistantVideoCall from "../components/AssistantVideoCall";
 import SlidePlayer from "../components/SlidePlayer";
 import { getVisitorKey } from "../tracking";
 import { createDeskScene, type DeskHotspot, type DeskScene } from "./deskScene";
-import { appIconUrl, homeApps, homeSize, homeScreenUrl, wallpaperUrl, type HomeDevice } from "./deviceAppearance";
+import { appIconUrl, homeApps, laptopDesktopApps, homeSize, homeScreenUrl, wallpaperUrl, type HomeDevice } from "./deviceAppearance";
 import "./desk.css";
 import wechatOwnerAvatar from "./assets/wechat-owner-avatar.jpg";
 import { toolUrl } from "../toolNavigation";
@@ -337,7 +337,7 @@ function DeviceHome({device,onOpen}: {device:HomeDevice;onOpen(id:string,event:R
   const [time,setTime]=useState(clock);
   useEffect(()=>{const timer=window.setInterval(()=>setTime(clock()),1000);return ()=>window.clearInterval(timer);},[]);
   const [w,h]=homeSize[device];
-  const items=[...homeApps[device],...(device==='laptop'?homeApps.laptop.map((a,i)=>({...a,x:920,y:58+i*88,size:46})):[])];
+  const items=[...homeApps[device],...(device==='laptop'?laptopDesktopApps:[])];
   const sheet=useContext(SheetContext);
   if(sheet) return <div className="desk-sheet-home" style={{backgroundImage:`url("${wallpaperUrl}")`}}>
     <p className="desk-sheet-home__time">{time}</p>
@@ -358,7 +358,9 @@ function DeviceHome({device,onOpen}: {device:HomeDevice;onOpen(id:string,event:R
 type LaptopTab = "about" | "experience" | "plan" | "works" | "resume";
 
 function LaptopWindow({ data }: { data: PortfolioData }) {
-  const close = useCloseDevice();
+  const sheet = useContext(SheetContext);
+  const [minimized, setMinimized] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<LaptopTab>("about");
   const [appOpen, setAppOpen] = useState(false);
   const [work, setWork] = useState<Work | null>(null);
@@ -371,13 +373,13 @@ function LaptopWindow({ data }: { data: PortfolioData }) {
   const tabs: [LaptopTab, string][] = [["about", "关于我"], ["experience", "经历"], ["plan", "规划"], ["works", "作品"], ["resume", "简历"]];
   return (
     <div className="desk-desktop" data-screen>
-      <DeviceHome device="laptop" onOpen={id=>{setTab(id as LaptopTab);setWork(null);setAppOpen(true);}} />
-      {appOpen && <div className="desk-mac">
+      <DeviceHome device="laptop" onOpen={id=>{if (!minimized || tab !== id) setWork(null); setTab(id as LaptopTab); setMinimized(false); setAppOpen(true);}} />
+      {appOpen && <div className="desk-mac" hidden={minimized} data-expanded={expanded}>
       <header className="desk-mac__titlebar">
         <span className="desk-mac__lights">
-          <button type="button" aria-label="关闭窗口" onClick={() => setAppOpen(false)} className="desk-mac__light desk-mac__light--red" />
-          <span className="desk-mac__light desk-mac__light--yellow" />
-          <span className="desk-mac__light desk-mac__light--green" />
+          <button type="button" aria-label="关闭窗口" onClick={() => { setAppOpen(false); setExpanded(false); }} className="desk-mac__light desk-mac__light--red"><X size={10}/></button>
+          <button type="button" aria-label="最小化窗口" onClick={() => setMinimized(true)} className="desk-mac__light desk-mac__light--yellow"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6" stroke="currentColor"/></svg></button>
+          <button type="button" aria-label={expanded ? "还原窗口" : "缩放窗口"} aria-pressed={expanded} disabled={sheet} onClick={() => setExpanded(!expanded)} className="desk-mac__light desk-mac__light--green"><svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1h6L1 7zm8 8H3l6-6z" fill="currentColor"/></svg></button>
         </span>
         <strong>{profile.name ? `${profile.name} · 个人档案` : "个人档案"}</strong>
       </header>
