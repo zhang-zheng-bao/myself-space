@@ -407,23 +407,32 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 @keyframes desk-wx-pop { from { transform: translateX(-28%); opacity: .7; } }
 
 /* ---------- 纸质笔记本 ---------- */
-.desk-book { position: relative; height: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 14px; perspective: 1600px; }
-.desk-book__page { position: relative; overflow-y: auto; padding: clamp(22px, 4vw, 48px) clamp(20px, 3.4vw, 44px); background: #faf8f2; color: #3b3a37; font-family: "Ink Serif", "Noto Serif CJK SC", "Songti SC", serif; }
-.desk-book__page--left { border-radius: 6px 0 0 6px; box-shadow: inset -24px 0 30px -18px rgba(65, 63, 57, .20); }
-.desk-book__page--right { border-radius: 0 6px 6px 0; box-shadow: inset 24px 0 30px -18px rgba(65, 63, 57, .20); transform-origin: 0 50%; }
-.desk-book__page--right[data-turn="next"] { animation: desk-turn-next 560ms cubic-bezier(.3, .8, .25, 1); }
-.desk-book__page--right[data-turn="prev"] { animation: desk-turn-prev 560ms cubic-bezier(.3, .8, .25, 1); }
-.desk-book__kicker { margin: 0 0 1.2rem; color: #8a877f; font-size: .8rem; letter-spacing: .3em; }
-.desk-book h2 { margin: 0 0 1rem; font-size: clamp(1.4rem, 2.6vw, 2rem); font-weight: 600; }
-.desk-book__image { width: 100%; max-height: 220px; object-fit: cover; border-radius: 4px; margin: .5rem 0 1rem; box-shadow: 0 6px 14px rgba(60, 40, 20, .2); transform: rotate(-1.2deg); }
-.desk-book__note { color: #74716a; font-size: .85rem; }
-.desk-book__count { margin: 32px 0 0; color: #8a877f; font-size: .75rem; }
-.desk-book__line { margin: 0; font-size: 16px; line-height: 32px; min-height: 32px; overflow-wrap: anywhere; white-space: pre-wrap; }
-.desk-book__close { position: absolute; z-index: 2; top: 20px; right: 22px; width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(65, 63, 57, .08); color: #3b3a37; cursor: pointer; }
-.desk-book__turn { position: absolute; z-index: 2; bottom: 18px; width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(65, 63, 57, .1); color: #3b3a37; cursor: pointer; }
-.desk-book__writing { min-height: 100%; background-image: repeating-linear-gradient(to bottom, transparent 0 25px, rgba(138, 135, 127, .22) 25px 26px, transparent 26px 32px); }
-.desk-book__turn--prev { left: calc(50% - 56px); }
-.desk-book__turn--next { left: calc(50% + 16px); }
+.poetry-desk { position: absolute; inset: 0; z-index: 50; }
+.poetry-sheet {
+  position: absolute; top: 0; left: 0; width: 360px; height: 508px;
+  transform-origin: 0 0; perspective: 1400px; color: #342e28;
+  font-family: "Ink Serif", "Songti SC", "SimSun", serif;
+}
+.poetry-reading {
+  position: absolute; inset: 7% 7% 12% 12%; overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #81735960 transparent; overflow-wrap: anywhere;
+}
+.poetry-reading h2 { font-weight: 600; font-family: inherit; font-size: 27px; line-height: 1.45; margin: 0 0 24px; letter-spacing: .06em; }
+.poetry-reading h2::after { content: ""; display: block; width: 23px; margin-top: 13px; border-top: 2px solid #98624c; }
+.poetry-lines { white-space: pre-wrap; margin: 0; font-size: 18px; line-height: 1.95; }
+.poetry-note { white-space: pre-wrap; font-size: 14px; line-height: 1.7; color: #645548; margin: 22px 0 0; }
+.poetry-image { display: block; max-width: 100%; max-height: 185px; object-fit: contain; margin-top: 22px; }
+.poetry-sheet footer { position: absolute; inset: auto 7% 1.5% 12%; height: 9%; display: flex; align-items: center; justify-content: center; gap: 12px; border-top: 1px solid #63523c38; color: #665747; font-variant-numeric: tabular-nums; font-size: 14px; }
+.poetry-sheet button { display: grid; place-items: center; width: 44px; height: 100%; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.poetry-sheet button:hover { color: #953f27; }
+.poetry-leaf { position: absolute; inset: 0; transform-origin: left center; pointer-events: none; background: #f4f0e5; border-radius: 2px; backface-visibility: hidden; }
+.poetry-leaf.turn-forward { animation: poetry-lift 480ms ease-in-out both; }
+.poetry-leaf.turn-back { animation: poetry-lift 480ms ease-in-out reverse both; }
+@keyframes poetry-lift { to { transform: rotateY(-105deg); background-color: #d7cdbb; } }
+.poetry-desk--flat { display: grid; place-items: center; }
+.poetry-desk--flat .poetry-sheet { position: relative; width: min(88vw, 56dvh, 460px); height: auto; aspect-ratio: 360/508; background: #faf6e9; border-radius: 3px 8px 8px 3px; box-shadow: 1px 3px #d8cfbd, 2px 5px #afa58e, 3px 12px 30px #54453439; }
+.poetry-desk--flat .poetry-sheet::before { content: ""; position: absolute; inset: 5% auto 5% -7px; width: 19px; background: repeating-linear-gradient(transparent 0 15px, #68645b 15px 18px, transparent 18px 24px); }
+
 
 /* ---------- 音乐 ---------- */
 .desk-speaker { color: #f3f3f3; }
@@ -452,16 +461,11 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 @keyframes desk-zoom { from { opacity: 0; transform: scale(.92); } }
 @keyframes desk-dot { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
 @keyframes desk-spin { to { transform: rotate(360deg); } }
-@keyframes desk-turn-next { from { transform: rotateY(-70deg); opacity: .4; } }
-@keyframes desk-turn-prev { from { transform: rotateY(70deg); opacity: .4; } }
 
 @media (max-width: 720px) {
   .desk-mac__body { flex-direction: column; }
   .desk-mac__side { width: auto; flex-direction: row; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid rgba(0, 0, 0, .06); }
   .desk-mac__side button { flex: none; }
-  .desk-book { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .desk-book__page--left { border-radius: 6px 6px 0 0; box-shadow: none; max-height: 180px; }
-  .desk-book__page--right { border-radius: 0 0 6px 6px; box-shadow: none; }
   .desk-hud__hint-desktop { display: none; }
   .desk-hud .desk-hud__hint-mobile { display: block; }
   .desk-dock button { padding: .5rem .62rem; font-size: .78rem; }
@@ -469,7 +473,7 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 }
 @media (prefers-reduced-motion: reduce) {
   .desk-device, .desk-canvas { transition-duration: 1ms !important; }
-  .desk-app, .desk-book__page--right, .desk-music__cover { animation: none !important; }
+  .desk-app, .desk-music__cover { animation: none !important; }
 }
 
 /* Device desktop and locally generated wallpapers */

@@ -1402,8 +1402,9 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
           const normal = new THREE.Vector3(0, 0.25, 1).normalize().transformDirection(object.matrixWorld);
           wantPos.copy(wantTarget).addScaledVector(normal, Math.max(0.27, 0.20 / camera.aspect));
         } else if (focused === "notebook") {
-          notebook.localToWorld(wantTarget.set(-0.073, 0.014, 0));
-          const distance = Math.max(0.21, 0.31 / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.2;
+          const portrait = camera.aspect < 1;
+          notebook.localToWorld(wantTarget.set(portrait ? -0.005 : -0.073, 0.014, 0));
+          const distance = Math.max(0.21, (portrait ? 0.17 : 0.31) / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.2;
           const normal = tmp.set(0, 1, 0.32).normalize().transformDirection(notebook.matrixWorld);
           wantPos.copy(wantTarget).addScaledVector(normal, distance);
         } else if (focused === "poster" || focused === "laptop" || focused === "tablet" || focused === "phone") {
@@ -1497,8 +1498,11 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       object.updateWorldMatrix(true,false); object.geometry.computeBoundingBox();
       const b = object.geometry.boundingBox!;
       const rect = canvas.getBoundingClientRect();
-      const pts = [[b.min.x,b.max.y],[b.max.x,b.max.y],[b.max.x,b.min.y],[b.min.x,b.min.y]].map(([x,y]) => {
-        const v = object.localToWorld(new THREE.Vector3(x,y,b.max.z)).project(camera);
+      const corners = kind === "notebook"
+        ? [[b.min.x,b.max.y,b.min.z],[b.max.x,b.max.y,b.min.z],[b.max.x,b.max.y,b.max.z],[b.min.x,b.max.y,b.max.z]]
+        : [[b.min.x,b.max.y,b.max.z],[b.max.x,b.max.y,b.max.z],[b.max.x,b.min.y,b.max.z],[b.min.x,b.min.y,b.max.z]];
+      const pts = corners.map(([x,y,z]) => {
+        const v = object.localToWorld(new THREE.Vector3(x,y,z)).project(camera);
         return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};
       });
       const [a,bp,c,d]=pts;

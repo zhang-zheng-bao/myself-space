@@ -5,7 +5,7 @@ import { dismissBootLoader } from "../themeTransition";
 import WeChatComposer, { type LocalMessage } from './WeChatComposer';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Settings, Image, Bookmark, Volume2, Maximize, Minimize, Aperture, ArrowLeft, ChevronLeft, ChevronRight, CirclePlus, Compass, Ellipsis, ExternalLink, MessageCircle, Mic, Newspaper, Pause, Play, Search, SkipBack, ListMusic, Presentation, SkipForward, Smile, Tag, User, UserPlus, Users, Video, X } from "lucide-react";
-import { isSectionVisible, type PortfolioData, type ResumeProfile, type SectionKey, type SlideDeck, type Work } from "../types";
+import { isSectionVisible, type Poem, type PortfolioData, type ResumeProfile, type SectionKey, type SlideDeck, type Work } from "../types";
 import { defaultCaseWorks } from "../caseStudies";
 import AssistantVideoCall from "../components/AssistantVideoCall";
 import SlidePlayer from "../components/SlidePlayer";
@@ -978,43 +978,70 @@ function UniversitySpread({ index, data }: { index: number; data: PortfolioData 
   </div>;
 }
 
-function NotebookSpread({ data }: { data: PortfolioData }) {
-  const close = useCloseDevice();
-  const pageCopy = data.profile.pageCopy || {};
-  const poems = (pageCopy.poemList || []).filter(poem => poem.text?.trim());
-  const [index, setIndex] = useState(0);
-  const [turn, setTurn] = useState<"next" | "prev" | "">("");
-  const go = (step: number) => {
-    if (!poems.length) return;
-    setTurn(step > 0 ? "next" : "prev");
-    setIndex((index + step + poems.length) % poems.length);
+function PoemText({ poem }: { poem?: Poem }) {
+  return <>
+    <h2>{poem ? poem.title || "无题" : "这一本还没写下诗句"}</h2>
+    {poem && <>
+      <p className="poetry-lines">{poem.text}</p>
+      {poem.imageUrl && <Img className="poetry-image" src={poem.imageUrl} alt="" />}
+      {poem.note && <p className="poetry-note">{poem.note}</p>}
+    </>}
+  </>;
+}
+
+function NotebookSpread({ data, scene, close }: { data: PortfolioData; scene: DeskScene | null; close(): void }) {
+  const poems = (data.profile.pageCopy?.poemList || []).filter(poem => poem.text?.trim());
+  const [selected, setSelected] = useState(0);
+  const index = Math.min(selected, Math.max(0, poems.length - 1));
+  const [turn, setTurn] = useState<{ previous: number; forward: boolean; offset: number } | null>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const reading = useRef<HTMLElement>(null);
+  const turning = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!scene || !sheet.current) return;
+    const element = sheet.current;
+    let frame = 0;
+    const align = () => {
+      const transform = scene.screenTransform("notebook", 360, 508);
+      if (transform) element.style.transform = transform;
+      frame = requestAnimationFrame(align);
+    };
+    align();
+    return () => cancelAnimationFrame(frame);
+  }, [scene]);
+  useLayoutEffect(() => {
+    if (turning.current && turn) turning.current.scrollTop = turn.forward ? turn.offset : 0;
+  }, [turn]);
+  useEffect(() => {
+    closeButton.current?.focus({ preventScroll: true });
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [close]);
+  const flip = (step: number) => {
+    if (turn || poems.length < 2) return;
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setTurn({ previous: index, forward: step > 0, offset: reading.current?.scrollTop || 0 });
+    }
+    setSelected((index + step + poems.length) % poems.length);
   };
-  useEffect(() => setIndex(i => Math.min(i, Math.max(0, poems.length - 1))), [poems.length]);
-  const poem = poems[index];
-  return (
-    <div className="desk-book">
-
-      <div className="desk-book__page desk-book__page--left">
-        <p className="desk-book__kicker">诗与随笔</p>
-        {poem ? <>
-          <h2>{poem.title || "无题"}</h2>
-          {poem.imageUrl && <Img className="desk-book__image" src={poem.imageUrl} alt="" />}
-          {poem.note && <p className="desk-book__note">{poem.note}</p>}
-          <p className="desk-book__count">第 {index + 1} 篇 / 共 {poems.length} 篇</p>
-        </> : <>
-          <h2>暂无诗与随笔</h2>
-
-        </>}
-      </div>
-      <div className="desk-book__page desk-book__page--right" key={index} data-turn={turn}>
-        <div className="desk-book__writing">{poem ? poem.text.split("\n").map((line, i) => <p key={i} className="desk-book__line">{line || "\u00a0"}</p>) : <p className="desk-book__line">{"这一本还没写下内容。"}</p>}</div>
-      </div>
-      {poems.length > 1 && <>
-        <button type="button" className="desk-book__turn desk-book__turn--prev" aria-label="上一篇" onClick={() => go(-1)}><ChevronLeft size={22} /></button>
-        <button type="button" className="desk-book__turn desk-book__turn--next" aria-label="下一篇" onClick={() => go(1)}><ChevronRight size={22} /></button>
-      </>}
+  const visibleIndex = turn && !turn.forward ? turn.previous : index;
+  return <div className={'poetry-desk' + (scene ? '' : ' poetry-desk--flat')}>
+    <div ref={sheet} className="poetry-sheet" role="region" aria-label="诗与随笔">
+      <article key={visibleIndex} ref={reading} className="poetry-reading" tabIndex={0}><PoemText poem={poems[visibleIndex]} /></article>
+      {turn && <div className={'poetry-leaf ' + (turn.forward ? 'turn-forward' : 'turn-back')} aria-hidden="true"
+        onAnimationEnd={() => setTurn(null)}>
+        <div ref={turning} className="poetry-reading"><PoemText poem={poems[turn.forward ? turn.previous : index]} /></div>
+      </div>}
+      <footer>
+        {poems.length > 1 && <button aria-label="上一篇" onClick={() => flip(-1)}><ChevronLeft size={18}/></button>}
+        {poems.length > 0 && <span aria-live="polite">{index + 1} / {poems.length}</span>}
+        {poems.length > 1 && <button aria-label="下一篇" onClick={() => flip(1)}><ChevronRight size={18}/></button>}
+      </footer>
     </div>
-  );
+    <button ref={closeButton} className="desk-focus-close" aria-label="合上笔记本" onClick={close}><X size={20}/></button>
+  </div>;
 }
 
 /* ======================================================================
@@ -1363,9 +1390,9 @@ export default function DeskApp() {
   const dock: [DeskHotspot, string][] = [["poster", "相框"], ["bookshelf", "书架"], ["laptop", "电脑"], ["tablet", "平板"], ["phone", "手机"], ["notebook", "笔记本"], ["speaker", "音箱"], ["lamp", "台灯"]];
 
   return (
-    <div className={`desk-page${ready ? " is-ready" : ""}${open ? " has-device" : ""}${open && (open.kind === "phone" || (!narrow && (open.kind === "laptop" || open.kind === "tablet"))) ? " has-screen" : ""}`}>
+    <div className={`desk-page${ready ? " is-ready" : ""}${open ? " has-device" : ""}${open && (open.kind === "notebook" || open.kind === "phone" || (!narrow && (open.kind === "laptop" || open.kind === "tablet"))) ? " has-screen" : ""}`}>
       <canvas ref={canvasRef} className="desk-canvas" aria-label="三维书桌场景，可以点击桌上的物品" />
-      {webglFailed && <div className="desk-fallback">你的浏览器不支持 3D 画面，可以用下方按钮打开各个物品。</div>}
+      {webglFailed && !open && <div className="desk-fallback">你的浏览器不支持 3D 画面，可以用下方按钮打开各个物品。</div>}
 
       {(shelfFocused || focusedDevice) && !open && selectedBook === null && <button className="desk-focus-close" type="button" aria-label="返回书桌" onClick={closeShelf}><X size={20}/></button>}
       {!focusedDevice && !shelfFocused && <header className="desk-hud">
@@ -1394,12 +1421,12 @@ export default function DeskApp() {
       {selectedBook !== null && <ShelfBookReader scene={sceneRef.current} index={selectedBook} onClosed={() => setSelectedBook(null)} title={universityBooks[selectedBook].title}>
         <UniversitySpread index={selectedBook} data={data} />
       </ShelfBookReader>}
-      {open && (
+      {open?.kind === "notebook" && <NotebookSpread data={data} scene={sceneRef.current} close={closeDevice} />}
+      {open && open.kind !== "notebook" && (
         <DeviceShell scene={sceneRef.current} kind={open.kind} origin={open.origin} onClosed={closeDevice} label={LABELS[open.kind]}>
           {open.kind === "laptop" && <LaptopWindow data={data} runningApps={runningApps} setRunningApps={setRunningApps} />}
           {open.kind === "tablet" && <TabletScreen data={data} />}
           {open.kind === "phone" && <PhoneScreen data={data} music={music} />}
-          {open.kind === "notebook" && <NotebookSpread data={data} />}
           {open.kind === "speaker" && <SpeakerPanel music={music} />}
         </DeviceShell>
       )}
