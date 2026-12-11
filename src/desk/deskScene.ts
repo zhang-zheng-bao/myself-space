@@ -29,6 +29,7 @@ export type DeskScene = {
   screenRect(hotspot: DeskHotspot, part?: THREE.Object3D): DOMRect | null;
   /** 书架上第 index 本书在屏幕上的位置。 */
   bookRect(index: number): DOMRect | null;
+  poseBook(index: number, pull: number, turn: number, visible: boolean): void;
   focus(hotspot: DeskHotspot | null): void;
   setLamp(on: boolean): void;
   setLayoutEditing(editing: boolean): void;
@@ -1488,6 +1489,14 @@ wantPos.copy(wantTarget).addScaledVector(normal, distance);
       return 'matrix3d('+[(bp.x-a.x+g*bp.x)/width,(bp.y-a.y+g*bp.y)/width,0,g/width,(d.x-a.x+h*d.x)/height,(d.y-a.y+h*d.y)/height,0,h/height,0,0,1,0,a.x,a.y,0,1].join(',')+')';
     },
     bookRect(index) { return this.screenRect("bookshelf", shelfBooks[index]); },
+    poseBook(index, pull, turn, visible) {
+      const book = shelfBooks[index];
+      if (!book) return;
+      book.position.z = 0.005 + 0.16 * pull;
+      book.rotation.y = -Math.PI / 2 * turn;
+      book.rotation.z = 0.07 * (1 - pull);
+      book.visible = visible;
+    },
     screenRect(kind, part) {
       const object = part ?? measureTargets.get(kind);
       if (!object) return null;

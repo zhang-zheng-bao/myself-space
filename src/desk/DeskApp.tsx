@@ -1,3 +1,4 @@
+import ShelfBookReader from "./ShelfBookReader";
 import ThemePicker from "../components/ThemePicker";
 import { dismissBootLoader } from "../themeTransition";
 import WeChatComposer, { type LocalMessage } from './WeChatComposer';
@@ -239,7 +240,6 @@ function DeviceShell({ kind, origin, onClosed, children, label, scene }: { kind:
  * 设备里的「应用」：从图标的位置放大打开。
  * ==================================================================== */
 
-type AppIcon = { id: string; label: string; color: string; glyph: string };
 
 function useAppNavigator<T extends string>() {
   const [app, setApp] = useState<T | null>(null);
@@ -253,18 +253,6 @@ function useAppNavigator<T extends string>() {
   return { app, origin, open, home: () => setApp(null) };
 }
 
-function AppGrid({ icons, onOpen }: { icons: AppIcon[]; onOpen(id: string, event: ReactMouseEvent<HTMLElement>): void }) {
-  return (
-    <div className="desk-appgrid">
-      {icons.map(icon => (
-        <button key={icon.id} type="button" className="desk-appicon" onClick={event => onOpen(icon.id, event)}>
-          <span className="desk-appicon__tile" style={{ background: icon.color }} aria-hidden="true">{icon.glyph}</span>
-          <span className="desk-appicon__label">{icon.label}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function AppView({ title, origin, onBack, children, tone = "light", action }: { title: string; origin: string; onBack(): void; children: ReactNode; tone?: "light" | "dark"; action?: ReactNode }) {
   return (
@@ -355,11 +343,14 @@ function DeviceHome({device,onOpen}: {device:HomeDevice;onOpen(id:string,event:R
     <p className="desk-sheet-home__time">{time}</p>
     <p className="desk-sheet-home__hint">点开一个应用看看</p>
     <div className="desk-sheet-home__apps">
-      {homeApps[device].map(a=><button key={a.id} type="button" onClick={e=>onOpen(a.id,e)}><img src={appIconUrl(a.id)} alt="" /><span>{a.label}</span></button>)}
+      {homeApps[device].map(a=><div key={a.id}>
+        <button type="button" aria-label={a.label} onClick={e=>onOpen(a.id,e)}><img src={appIconUrl(a.id)} alt="" draggable={false} /></button>
+        <span>{a.label}</span>
+      </div>)}
     </div>
   </div>;
   return <div className="desk-shared-home" style={{backgroundImage:`url("${homeScreenUrl(device,time)}")`}}>
-    {items.map((a,i)=><button key={i} className="desk-home-target" aria-label={a.label} title={a.label} style={{left:`${a.x/w*100}%`,top:`${a.y/h*100}%`,width:`${a.size/w*100}%`,height:`${(a.size+24)/h*100}%`}} onClick={e=>onOpen(a.id,e)}/>)}
+    {items.map((a,i)=><button key={i} className="desk-home-target" aria-label={a.label} title={a.label} style={{left:`${a.x/w*100}%`,top:`${a.y/h*100}%`,width:`${a.size/w*100}%`,height:`${a.size/h*100}%`}} onClick={e=>onOpen(a.id,e)}/>)}
     {device==='phone'&&<button className="desk-home-target" aria-label="打开微信聊天" style={{left:'6%',top:'29.77%',width:'88%',height:'10.93%'}} onClick={e=>onOpen('wechat',e)}/>}
   </div>;
 }
@@ -506,13 +497,6 @@ function TabletScreen({ data }: { data: PortfolioData }) {
   const openWork = work && ([...allWorks, ...videos].find(item => item.id === work.id) || null);
   const posts = pageCopy.postList || [];
   const slides = pageCopy.slideList || [];
-  const icons: AppIcon[] = [
-    { id: "photos", label: "相册", color: "linear-gradient(145deg,#ffd36b,#ff8f3d)", glyph: "✿" },
-    { id: "videos", label: "视频", color: "linear-gradient(145deg,#ff7a8a,#e8304f)", glyph: "▶" },
-    { id: "works", label: "作品", color: "linear-gradient(145deg,#5fb6ff,#1f6fe5)", glyph: "◆" },
-    { id: "posts", label: "图文", color: "linear-gradient(145deg,#6fe39a,#20a85a)", glyph: "❏" },
-    { id: "slides", label: "演示", color: "linear-gradient(145deg,#d29bff,#8a3ee6)", glyph: "▤" },
-  ];
   const back = () => {
     if (openWork) return setWork(null);
     if (photo !== null) return setPhoto(null);
@@ -909,10 +893,6 @@ function PhoneScreen({ data, music }: { data: PortfolioData; music: MusicControl
   const [time, setTime] = useState(clock);
   useEffect(() => { const timer = window.setInterval(() => setTime(clock()), 20_000); return () => window.clearInterval(timer); }, []);
   const contact = data.contact;
-  const icons: AppIcon[] = [
-    { id: "wechat", label: "微信", color: "linear-gradient(145deg,#3ee07f,#07c160)", glyph: "◍" },
-    { id: "music", label: "音乐", color: "linear-gradient(145deg,#ff6b8b,#d6305a)", glyph: "♪" },
-  ];
   const openApp = (id: string, event: ReactMouseEvent<HTMLElement>) => {
     if (id === "mail" && contact?.email) { window.location.href = `mailto:${contact.email}`; return; }
     if (id === "tel" && contact?.phone) { window.location.href = `tel:${contact.phone}`; return; }
@@ -1334,7 +1314,7 @@ export default function DeskApp() {
   }, []);
 
   const narrow = useNarrowPortrait();
-  const dock: [DeskHotspot, string][] = [["poster", "相框"],["laptop", "电脑"], ["tablet", "平板"], ["phone", "手机"], ["notebook", "笔记本"], ["speaker", "音箱"], ["lamp", "台灯"]];
+  const dock: [DeskHotspot, string][] = [["poster", "相框"], ["bookshelf", "书架"], ["laptop", "电脑"], ["tablet", "平板"], ["phone", "手机"], ["notebook", "笔记本"], ["speaker", "音箱"], ["lamp", "台灯"]];
 
   return (
     <div className={`desk-page${ready ? " is-ready" : ""}${open ? " has-device" : ""}${open && (open.kind === "phone" || (!narrow && (open.kind === "laptop" || open.kind === "tablet"))) ? " has-screen" : ""}`}>
@@ -1361,13 +1341,13 @@ export default function DeskApp() {
 
       {!shelfFocused && !focusedDevice && <nav className="desk-dock" aria-label="桌上的物品">
         {dock.map(([kind, label]) => (
-          <button key={kind} type="button" onClick={() => select(kind)}>{label}</button>
+          <button key={kind} type="button" hidden={webglFailed && kind === "bookshelf"} onClick={() => select(kind)}>{label}</button>
         ))}
       </nav>}
 
-      {selectedBook !== null && <DeviceShell kind="notebook" origin={sceneRef.current?.bookRect(selectedBook) || null} onClosed={() => setSelectedBook(null)} label={universityBooks[selectedBook].title}>
+      {selectedBook !== null && <ShelfBookReader scene={sceneRef.current} index={selectedBook} onClosed={() => setSelectedBook(null)} title={universityBooks[selectedBook].title}>
         <UniversitySpread index={selectedBook} data={data} />
-      </DeviceShell>}
+      </ShelfBookReader>}
       {open && (
         <DeviceShell scene={sceneRef.current} kind={open.kind} origin={open.origin} onClosed={closeDevice} label={LABELS[open.kind]}>
           {open.kind === "laptop" && <LaptopWindow data={data} />}
