@@ -1,16 +1,17 @@
 import ShelfBookReader from "./ShelfBookReader";
+import { enableCallSounds } from "../voice/callSounds";
 import ThemePicker from "../components/ThemePicker";
 import { dismissBootLoader } from "../themeTransition";
 import WeChatComposer, { type LocalMessage } from './WeChatComposer';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Video, Settings, Image, Bookmark, Volume2, Maximize, Minimize, Aperture, ArrowLeft, ChevronLeft, ChevronRight, CirclePlus, Compass, Ellipsis, ExternalLink, MessageCircle, Mic, Newspaper, Pause, Play, Search, SkipForward, Smile, Tag, User, UserPlus, Users, X } from "lucide-react";
+import { Settings, Image, Bookmark, Volume2, Maximize, Minimize, Aperture, ArrowLeft, ChevronLeft, ChevronRight, CirclePlus, Compass, Ellipsis, ExternalLink, MessageCircle, Mic, Newspaper, Pause, Play, Search, SkipBack, ListMusic, Presentation, SkipForward, Smile, Tag, User, UserPlus, Users, Video, X } from "lucide-react";
 import { isSectionVisible, type PortfolioData, type ResumeProfile, type SectionKey, type SlideDeck, type Work } from "../types";
 import { defaultCaseWorks } from "../caseStudies";
 import AssistantVideoCall from "../components/AssistantVideoCall";
 import SlidePlayer from "../components/SlidePlayer";
 import { getVisitorKey } from "../tracking";
 import { createDeskScene, type DeskHotspot, type DeskScene } from "./deskScene";
-import { appIconUrl, homeApps, laptopDesktopApps, homeSize, homeScreenUrl, wallpaperUrl, type HomeDevice } from "./deviceAppearance";
+import { appIconUrl, homeApps, homeSize, homeScreenUrl, wallpaperUrl, type HomeDevice } from "./deviceAppearance";
 import "./desk.css";
 import wechatOwnerAvatar from "./assets/wechat-owner-avatar.jpg";
 import { toolUrl } from "../toolNavigation";
@@ -333,23 +334,23 @@ function WorkDetail({ work }: { work: Work }) {
  * 笔记本电脑：一个桌面窗口，侧栏切换个人信息各部分。
  * ==================================================================== */
 
-function DeviceHome({device,onOpen}: {device:HomeDevice;onOpen(id:string,event:ReactMouseEvent<HTMLElement>):void}) {
+function DeviceHome({device,onOpen,runningApps}: {device:HomeDevice;runningApps?: readonly string[];onOpen(id:string,event:ReactMouseEvent<HTMLElement>):void}) {
   const [time,setTime]=useState(clock);
   useEffect(()=>{const timer=window.setInterval(()=>setTime(clock()),1000);return ()=>window.clearInterval(timer);},[]);
   const [w,h]=homeSize[device];
-  const items=[...homeApps[device],...(device==='laptop'?laptopDesktopApps:[])];
+  const items=homeApps[device];
   const sheet=useContext(SheetContext);
   if(sheet) return <div className="desk-sheet-home" style={{backgroundImage:`url("${wallpaperUrl}")`}}>
     <p className="desk-sheet-home__time">{time}</p>
     <p className="desk-sheet-home__hint">点开一个应用看看</p>
     <div className="desk-sheet-home__apps">
-      {homeApps[device].map(a=><div key={a.id}>
+      {homeApps[device].map(a=><div key={a.id} data-running={runningApps?.includes(a.id) || undefined}>
         <button type="button" aria-label={a.label} onClick={e=>onOpen(a.id,e)}><img src={appIconUrl(a.id)} alt="" draggable={false} /></button>
         <span>{a.label}</span>
       </div>)}
     </div>
   </div>;
-  return <div className="desk-shared-home" style={{backgroundImage:`url("${homeScreenUrl(device,time)}")`}}>
+  return <div className="desk-shared-home" style={{backgroundImage:`url("${homeScreenUrl(device,time,runningApps)}")`}}>
     {items.map((a,i)=><button key={i} className="desk-home-target" aria-label={a.label} title={a.label} style={{left:`${a.x/w*100}%`,top:`${a.y/h*100}%`,width:`${a.size/w*100}%`,height:`${a.size/h*100}%`}} onClick={e=>onOpen(a.id,e)}/>)}
     {device==='phone'&&<button className="desk-home-target" aria-label="打开微信聊天" style={{left:'6%',top:'29.77%',width:'88%',height:'10.93%'}} onClick={e=>onOpen('wechat',e)}/>}
   </div>;
@@ -357,7 +358,7 @@ function DeviceHome({device,onOpen}: {device:HomeDevice;onOpen(id:string,event:R
 
 type LaptopTab = "about" | "experience" | "plan" | "works" | "resume";
 
-function LaptopWindow({ data }: { data: PortfolioData }) {
+function LaptopWindow({ data, runningApps, setRunningApps }: { data: PortfolioData; runningApps: LaptopTab[]; setRunningApps(apps: LaptopTab[]): void }) {
   const sheet = useContext(SheetContext);
   const [minimized, setMinimized] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -371,13 +372,20 @@ function LaptopWindow({ data }: { data: PortfolioData }) {
   // 内容续签后，已经点开的作品也换成新地址
   const openWork = work && (works.find(item => item.id === work.id) || work);
   const tabs: [LaptopTab, string][] = [["about", "关于我"], ["experience", "经历"], ["plan", "规划"], ["works", "作品"], ["resume", "简历"]];
+  function openTab(id: LaptopTab) {
+    if (!minimized || tab !== id) setWork(null);
+    if (!runningApps.includes(id)) setRunningApps([...runningApps, id]);
+    setTab(id);
+    setMinimized(false);
+    setAppOpen(true);
+  }
   return (
     <div className="desk-desktop" data-screen>
-      <DeviceHome device="laptop" onOpen={id=>{if (!minimized || tab !== id) setWork(null); setTab(id as LaptopTab); setMinimized(false); setAppOpen(true);}} />
+      <DeviceHome device="laptop" runningApps={runningApps} onOpen={id => openTab(id as LaptopTab)} />
       {appOpen && <div className="desk-mac" hidden={minimized} data-expanded={expanded}>
       <header className="desk-mac__titlebar">
         <span className="desk-mac__lights">
-          <button type="button" aria-label="关闭窗口" onClick={() => { setAppOpen(false); setExpanded(false); }} className="desk-mac__light desk-mac__light--red"><X size={10}/></button>
+          <button type="button" aria-label="关闭窗口" onClick={() => { setRunningApps(runningApps.filter(id => id !== tab)); setAppOpen(false); setExpanded(false); }} className="desk-mac__light desk-mac__light--red"><X size={10}/></button>
           <button type="button" aria-label="最小化窗口" onClick={() => setMinimized(true)} className="desk-mac__light desk-mac__light--yellow"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6" stroke="currentColor"/></svg></button>
           <button type="button" aria-label={expanded ? "还原窗口" : "缩放窗口"} aria-pressed={expanded} disabled={sheet} onClick={() => setExpanded(!expanded)} className="desk-mac__light desk-mac__light--green"><svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1h6L1 7zm8 8H3l6-6z" fill="currentColor"/></svg></button>
         </span>
@@ -386,7 +394,7 @@ function LaptopWindow({ data }: { data: PortfolioData }) {
       <div className="desk-mac__body">
         <nav className="desk-mac__side" aria-label="个人档案">
           {tabs.map(([id, label]) => (
-            <button key={id} type="button" aria-current={tab === id} onClick={() => { setTab(id); setWork(null); }}>{label}</button>
+            <button key={id} type="button" aria-current={tab === id} onClick={() => openTab(id)}>{label}</button>
           ))}
         </nav>
         <main className="desk-mac__main" key={`${tab}-${openWork?.id || ""}`}>
@@ -548,10 +556,11 @@ function TabletScreen({ data }: { data: PortfolioData }) {
             </article>
           ))}
           {nav.app === "slides" && (slides.length ? (
-            <div className="desk-resumes">
+            <div className="desk-decks">
               {slides.map(item => (
-                <button key={item.id} type="button" className="desk-resume" onClick={() => setDeck(item)}>
-                  <strong>{item.title}</strong><span>{item.description || item.date || "演示文稿"}</span><Play size={15} />
+                <button key={item.id} type="button" className="desk-deck" onClick={() => setDeck(item)}>
+                  <span className="desk-deck__preview">{item.cover ? <Img src={item.cover} alt="" /> : <Presentation size={42} />}<i><Play size={14} /></i></span>
+                  <strong>{item.title}</strong>{item.date && <small>{item.date}</small>}
                 </button>
               ))}
             </div>
@@ -712,7 +721,7 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
   const top = stack[stack.length - 1];
   useEffect(() => { const list = listRef.current; if (list) list.scrollTop = list.scrollHeight; }, [chat.messages, ownerMessages, top]);
   const owner = data.profile.name?.trim() && data.profile.name.trim() !== "主人" ? data.profile.name.trim() : "张正宝";
-  const ownerAvatar = wechatOwnerAvatar;
+  const ownerAvatar = data.profile.avatar?.trim() || wechatOwnerAvatar;
   const pageCopy = data.profile.pageCopy || {};
   const offline = Boolean(chat.config && !chat.config.enabled);
   const lastMessage = [...chat.messages].reverse().find(m => stripThinking(m.content));
@@ -828,7 +837,7 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
               <div key={i} className={`desk-wx__msg desk-wx__msg--${message.role}`}>
                 {message.role === "assistant" && <WxAvatar src={SHIBA_AVATAR} name="小柴" size={40} />}
                 <p className={`desk-wx__bubble${message.error ? " is-error" : ""}`}>{pending ? <span className="desk-typing"><i /><i /><i /></span> : content}</p>
-                {message.role === "user" && <span className="desk-wx__me-avatar" aria-hidden="true"><User size={22} /></span>}
+                {message.role === "user" && <WxAvatar src={ownerAvatar} name={owner} />}
               </div>
             );
           })}
@@ -841,10 +850,23 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
       <WxNav title={owner} onBack={pop} right={chatMenu(true)} />
       <div className="desk-wx__messages" ref={listRef}>
         {ownerMessages.length > 0 && <p className="desk-wx__system">仅本次会话可见，尚未发送给对方</p>}
-        {ownerMessages.map((message, i) => <div key={i} className="desk-wx__msg desk-wx__msg--user"><div className="desk-wx__bubble">{message.kind === "voice" ? <audio controls src={message.content} aria-label="语音消息" /> : message.kind === "image" ? <img className="wx-message-image" src={message.content} alt="表情图片" /> : message.content}</div><span className="desk-wx__me-avatar"><User size={22}/></span></div>)}
+        {ownerMessages.map((message, i) => <div key={i} className="desk-wx__msg desk-wx__msg--user"><div className="desk-wx__bubble">{message.kind === "voice" ? <audio controls src={message.content} aria-label="语音消息" /> : message.kind === "image" ? <img className="wx-message-image" src={message.content} alt="表情图片" /> : message.content}</div><WxAvatar src={ownerAvatar} name={owner} /></div>)}
       </div>
-      <WeChatComposer onMessage={addOwnerMessage} onMore={() => setShowCallMenu(!showCallMenu)} />
-      {showCallMenu && <div className="desk-wx__more"><button onClick={() => push("call")}><span className="desk-wx__more-icon"><Video size={28} /></span><span>视频通话</span></button></div>}
+      <WeChatComposer onMessage={addOwnerMessage} onMore={() => setShowCallMenu(true)} />
+      {showCallMenu && <div className="desk-wx__call-backdrop" onClick={() => setShowCallMenu(false)}
+        onKeyDown={event => {
+          if (event.key === "Escape") { event.stopPropagation(); setShowCallMenu(false); }
+          if (event.key === "Tab") {
+            event.preventDefault();
+            const buttons = event.currentTarget.querySelectorAll("button");
+            buttons[document.activeElement === buttons[0] ? 1 : 0].focus();
+          }
+        }}>
+        <div role="dialog" aria-modal="true" aria-label="选择通话方式" className="desk-wx__call-sheet" onClick={event => event.stopPropagation()}>
+          <button autoFocus onClick={() => { enableCallSounds(); setShowCallMenu(false); push("call"); }}><Video size={20} aria-hidden="true" />视频通话</button>
+          <button onClick={() => setShowCallMenu(false)}>取消</button>
+        </div>
+      </div>}
     </div>,
     chatInfo: <div className="desk-wx__page-inner"><WxNav title="聊天信息" onBack={pop} /><div className="desk-wx__scroll">
       <div className="desk-wx__members"><button onClick={() => push(infoOwner ? "owner" : "shiba")}><WxAvatar src={infoOwner ? ownerAvatar : SHIBA_AVATAR} name={infoOwner ? owner : "小柴"} size={52}/><span>{infoOwner ? owner : "小柴"}</span></button></div>
@@ -854,7 +876,7 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
     </div></div>,
     searchChat: <div className="desk-wx__page-inner"><WxNav title="查找聊天记录" onBack={pop}/><div className="desk-wx__scroll"><label className="desk-wx__search"><Search size={17}/><input autoFocus placeholder="搜索聊天内容" value={query} onChange={e => setQuery(e.target.value)}/></label>{query.trim() && <div className="desk-wx__search-results">{!infoOwner && chat.messages.some(m => stripThinking(m.content).includes(query)) ? chat.messages.filter(m => stripThinking(m.content).includes(query)).map((m,i) => <p key={i}>{stripThinking(m.content)}</p>) : <p>没有找到相关聊天记录</p>}</div>}</div></div>,
     settings: <div className="desk-wx__page-inner"><WxNav title="设置" onBack={pop}/><div className="desk-wx__scroll"><div className="desk-wx__settings-group"><div className="desk-wx__setting"><span>消息免打扰</span><button className="desk-wx__switch" role="switch" aria-label="消息免打扰" aria-checked={muted} onClick={() => setMuted(!muted)}/></div></div></div></div>,
-    call: <div className="desk-wx__page-inner desk-owner-call"><WxNav title={owner} onBack={pop} /><AssistantVideoCall close={pop} identityName={owner} identityAvatar={ownerAvatar} /></div>,
+    call: <div className="desk-wx__page-inner desk-owner-call"><AssistantVideoCall deviceCall close={pop} identityName={owner} identityAvatar={ownerAvatar} /></div>,
     shiba: profile("shiba"),
     owner: profile("owner"),
     moments: (
@@ -1005,7 +1027,7 @@ type MusicControls = {
   playing: boolean;
   play(index?: number): void;
   toggle(): void;
-  next(): void;
+  audio: { readonly current: HTMLAudioElement | null };
 };
 
 function useMusic(tracks: NonNullable<PortfolioData["musicTracks"]>): MusicControls {
@@ -1067,29 +1089,54 @@ function useMusic(tracks: NonNullable<PortfolioData["musicTracks"]>): MusicContr
     playing,
     play(next = index) { setIndex(next); start(next); },
     toggle() { const element = audio.current; if (!element) return; if (element.paused) start(index); else element.pause(); },
-    next() { if (tracks.length) { const next = (index + 1) % tracks.length; setIndex(next); start(next); } },
+    audio,
   };
 }
 
 function MusicPanel({ music }: { music: MusicControls }) {
   const track = music.tracks[music.index];
+  const [listOpen, setListOpen] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [duration, setDuration] = useState(0);
+  useEffect(() => {
+    const audio = music.audio.current;
+    if (!audio) return;
+    const sync = () => {
+      setElapsed(audio.currentTime || 0);
+      setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
+    };
+    const events = ["timeupdate", "durationchange", "emptied", "loadedmetadata"];
+    sync();
+    events.forEach(event => audio.addEventListener(event, sync));
+    return () => events.forEach(event => audio.removeEventListener(event, sync));
+  }, [music.audio]);
+  const timestamp = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+  const skip = (step: number) => music.play((music.index + step + music.tracks.length) % music.tracks.length);
   if (!music.tracks.length) return <Empty>歌单是空的。</Empty>;
   return (
     <div className="desk-music">
-      <div className={`desk-music__cover${music.playing ? " is-playing" : ""}`}>
+      <div className="desk-music__turntable"><div className={`desk-music__cover${music.playing ? " is-playing" : ""}`}>
         {track?.coverUrl ? <Img src={track.coverUrl} alt="" /> : <span>♪</span>}
       </div>
+      <span className="desk-music__arm" aria-hidden="true" /></div>
       <strong className="desk-music__title">{track?.title}</strong>
       <span className="desk-music__artist">{track?.artist}</span>
+      <input className="desk-music__seek" type="range" aria-label="播放进度" min={0} max={duration || 1} step={0.1} value={Math.min(elapsed, duration)} disabled={!duration} onChange={e => {
+        const audio = music.audio.current;
+        if (audio && duration) audio.currentTime = e.currentTarget.valueAsNumber;
+      }} />
+      <div className="desk-music__times"><span>{timestamp(elapsed)}</span><span>{timestamp(duration)}</span></div>
       <div className="desk-music__controls">
+        <button type="button" disabled={music.tracks.length < 2} aria-label="上一首" onClick={() => skip(-1)}><SkipBack size={20} /></button>
         <button type="button" onClick={music.toggle} aria-label={music.playing ? "暂停" : "播放"}>{music.playing ? <Pause size={22} /> : <Play size={22} />}</button>
-        {music.tracks.length > 1 && <button type="button" onClick={music.next} aria-label="下一首"><SkipForward size={20} /></button>}
+        <button type="button" disabled={music.tracks.length < 2} onClick={() => skip(1)} aria-label="下一首"><SkipForward size={20} /></button>
       </div>
-      <ol className="desk-music__list">
+      <button type="button" className="desk-music__queue" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}><ListMusic size={16} />歌单 · {music.tracks.length}</button>
+      {listOpen && <ol className="desk-music__list">
         {music.tracks.map((item, i) => (
           <li key={item.id}><button type="button" aria-current={i === music.index} onClick={() => music.play(i)}>{item.title}<small>{item.artist}</small></button></li>
         ))}
-      </ol>
+      </ol>}
     </div>
   );
 }
@@ -1140,6 +1187,8 @@ export default function DeskApp() {
   const [plugs, setPlugs] = useState({ lamp: true, speaker: true, laptop: true });
   const [powerOn, setPowerOn] = useState(true);
   const [toast, setToast] = useState("");
+  const [runningApps, setRunningApps] = useState<LaptopTab[]>([]);
+  useEffect(() => { sceneRef.current?.setRunningApps(runningApps); }, [runningApps, ready]);
   const music = useMusic(data.musicTracks || []);
   const stateRef = useRef({ powerOn, data });
   stateRef.current = { powerOn, data };
@@ -1157,12 +1206,7 @@ export default function DeskApp() {
     const hotspot: DeskHotspot = kind;
     window.clearTimeout(deviceOpenTimer.current);
     scene?.focus(hotspot);
-    if (scene && kind === "notebook" && focusedDeviceRef.current !== kind) {
-      focusedDeviceRef.current = kind;
-      setFocusedDevice(kind);
-      return;
-    }
-    if (scene && (kind === "laptop" || kind === "tablet" || kind === "phone")) {
+    if (scene && (kind === "notebook" || kind === "laptop" || kind === "tablet" || kind === "phone")) {
       focusedDeviceRef.current = kind;
       setFocusedDevice(kind);
       // Open when the camera reaches the screen.
@@ -1272,7 +1316,7 @@ export default function DeskApp() {
         onContext: setContext,
         onLampChange: setLampOn,
         onFocusReady: kind => {
-          if (focusedDeviceRef.current === kind && (kind === "laptop" || kind === "tablet" || kind === "phone")) setOpen({kind,origin:null});
+          if (focusedDeviceRef.current === kind && (kind === "notebook" || kind === "laptop" || kind === "tablet" || kind === "phone")) setOpen({kind,origin:null});
         },
         onBookSelect: setSelectedBook,
         canvas,
@@ -1352,7 +1396,7 @@ export default function DeskApp() {
       </ShelfBookReader>}
       {open && (
         <DeviceShell scene={sceneRef.current} kind={open.kind} origin={open.origin} onClosed={closeDevice} label={LABELS[open.kind]}>
-          {open.kind === "laptop" && <LaptopWindow data={data} />}
+          {open.kind === "laptop" && <LaptopWindow data={data} runningApps={runningApps} setRunningApps={setRunningApps} />}
           {open.kind === "tablet" && <TabletScreen data={data} />}
           {open.kind === "phone" && <PhoneScreen data={data} music={music} />}
           {open.kind === "notebook" && <NotebookSpread data={data} />}

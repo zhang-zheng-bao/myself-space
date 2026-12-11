@@ -31,6 +31,7 @@ export type DeskScene = {
   bookRect(index: number): DOMRect | null;
   poseBook(index: number, pull: number, turn: number, visible: boolean): void;
   focus(hotspot: DeskHotspot | null): void;
+  setRunningApps(apps: readonly string[]): void;
   setLamp(on: boolean): void;
   setLayoutEditing(editing: boolean): void;
   editObject(id:string,mode:'move'|'rotate'):void;
@@ -395,8 +396,9 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   laptopTex.colorSpace = THREE.SRGBColorSpace;
   laptopTex.anisotropy = 8;
   const screens: {device:HomeDevice;texture:THREE.CanvasTexture}[]=[];
+  let runningApps: readonly string[] = [];
   const paintScreen=(device:HomeDevice,texture:THREE.CanvasTexture)=>{
-    const img=new Image();img.onload=()=>{if(disposed)return;const c=texture.image as HTMLCanvasElement;c.getContext('2d')!.drawImage(img,0,0,c.width,c.height);texture.needsUpdate=true;};img.src=homeScreenUrl(device);
+    const img=new Image();img.onload=()=>{if(disposed)return;const c=texture.image as HTMLCanvasElement;c.getContext('2d')!.drawImage(img,0,0,c.width,c.height);texture.needsUpdate=true;};img.src=homeScreenUrl(device, undefined, runningApps);
   };
   const bindScreen=(device:HomeDevice,texture:THREE.CanvasTexture)=>{screens.push({device,texture});paintScreen(device,texture);};
   bindScreen('laptop',laptopTex);
@@ -727,11 +729,26 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   bottomCover.position.y = 0.0015;
   notebook.add(bottomCover);
   const topCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), [leather, leather, std({ map: coverTex, roughness: 0.85 }), leather, leather, leather]);
-  topCover.position.y = 0.0145;
-  notebook.add(topCover);
-  const band = mesh(rbox(0.006, 0.0172, 0.213, 0.002), std({ color: 0x8b8983, roughness: 0.8 }));
-  band.position.set(0.058, 0.0082, 0);
-  notebook.add(band);
+  const coverHinge = new THREE.Group();
+  coverHinge.position.set(-0.073, 0.0165, 0);
+  topCover.position.x = 0.073;
+  coverHinge.add(topCover);
+  notebook.add(coverHinge);
+  const leafHinge = new THREE.Group();
+  leafHinge.position.set(-0.073, 0.014, 0);
+  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), std({ color: 0xfffcf3, roughness: 0.95 }));
+  leaf.position.x = 0.075;
+  leafHinge.add(leaf);
+  notebook.add(leafHinge);
+  const ringShape = track(new THREE.TorusGeometry(0.009, 0.0011, 8, 28));
+  const ringMetal = std({ color: 0x686762, metalness: 0.65, roughness: 0.38 });
+  const rings = new THREE.InstancedMesh(ringShape, ringMetal, 14);
+  for (let i = 0; i < rings.count; i++) {
+    rings.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-0.075, 0.011, (i - 6.5) * 0.0145));
+  }
+  rings.castShadow = true;
+  notebook.add(rings);
+  disposables.push(rings);
   const pen = new THREE.Group();
   pen.position.set(-0.105, 0.005, 0.0);
   pen.rotation.y = -0.1;
@@ -746,7 +763,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   scene.add(notebook);
   scene.updateMatrixWorld(true);
   scene.attach(pen);
-  addHotspot("notebook", notebook, topCover, 0.01);
+  addHotspot("notebook", notebook, paper, 0.01);
 
   /* ---------------- 台灯（照片中的方底鹅颈、双翼 LED） ---------------- */
   const lamp = new THREE.Group();
@@ -1313,6 +1330,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const damp = (current: number, target: number, rate: number, dt: number) => current + (target - current) * (1 - Math.exp(-rate * dt));
 
   let raf = 0;
+  let bookOpening = 0;
   let last = performance.now();
   let readySent = false;
   const tmp = new THREE.Vector3();
@@ -1322,6 +1340,10 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const time = now / 1000;
+    const opening = focused === "notebook";
+    bookOpening = reducedMotion ? Number(opening) : THREE.MathUtils.clamp(bookOpening + (opening ? dt : -dt) / 0.95, 0, 1);
+    coverHinge.rotation.z = 3.08 * THREE.MathUtils.smoothstep(bookOpening, 0, 0.78);
+    leafHinge.rotation.z = 3.04 * THREE.MathUtils.smoothstep(bookOpening, 0.24, 1);
 
     if (needsPick && !focused && !drag) {
       needsPick = false;
@@ -1380,12 +1402,11 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
           const normal = new THREE.Vector3(0, 0.25, 1).normalize().transformDirection(object.matrixWorld);
           wantPos.copy(wantTarget).addScaledVector(normal, Math.max(0.27, 0.20 / camera.aspect));
         } else if (focused === "notebook") {
-object.updateWorldMatrix(true, false);
-object.getWorldPosition(wantTarget);
-const distance = Math.max(0.21, 0.15 / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.35;
-const normal = new THREE.Vector3(0, 1, 0.32).normalize().transformDirection(object.matrixWorld);
-wantPos.copy(wantTarget).addScaledVector(normal, distance);
-} else if (focused === "poster" || focused === "laptop" || focused === "tablet" || focused === "phone") {
+          notebook.localToWorld(wantTarget.set(-0.073, 0.014, 0));
+          const distance = Math.max(0.21, 0.31 / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.2;
+          const normal = tmp.set(0, 1, 0.32).normalize().transformDirection(notebook.matrixWorld);
+          wantPos.copy(wantTarget).addScaledVector(normal, distance);
+        } else if (focused === "poster" || focused === "laptop" || focused === "tablet" || focused === "phone") {
           object.updateWorldMatrix(true, false);
           object.getWorldPosition(wantTarget);
           const geometry = (object as THREE.Mesh).geometry;
@@ -1412,7 +1433,7 @@ wantPos.copy(wantTarget).addScaledVector(normal, distance);
     camera.position.copy(camPos);
     camera.lookAt(camTarget);
     }
-    if (focused && !focusNotified && camPos.distanceTo(wantPos) < .002 && camTarget.distanceTo(wantTarget) < .002) {
+    if (focused && !focusNotified && (focused !== "notebook" || bookOpening === 1) && camPos.distanceTo(wantPos) < .002 && camTarget.distanceTo(wantTarget) < .002) {
       focusNotified = true; options.onFocusReady?.(focused);
     }
     cableUpdates.forEach(update => update());
@@ -1522,6 +1543,7 @@ wantPos.copy(wantTarget).addScaledVector(normal, distance);
         options.onHover(null, 0, 0);
       }
     },
+    setRunningApps(apps) { runningApps = apps; paintScreen("laptop", laptopTex); },
     setLamp(on) { lampOn = on; },
     setLayoutEditing(editing) { layoutEditing = editing; },
     editObject(id,mode){editingObject=layoutObjects.get(id)??null;editingMode=mode;layoutEditing=!!editingObject;},

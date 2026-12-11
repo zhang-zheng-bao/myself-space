@@ -638,7 +638,7 @@ html.portfolio-document body {
 .shiba-assistant:not([data-open]) .shiba-assistant__launcher::after { position: absolute; inset: -1px; border: 2px solid rgba(98, 245, 206, 0.6); border-radius: 50%; content: ""; animation: shibaPulse 2.6s ease-out infinite; pointer-events: none; }
 @keyframes shibaPulse { 0% { opacity: 0.8; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.35); } }
 
-.shiba-assistant__panel { position: fixed; top: var(--panel-top, auto); right: var(--panel-right, max(20px, env(safe-area-inset-right))); bottom: var(--panel-bottom, 78px); left: var(--panel-left, auto); display: flex; flex-direction: column; width: min(380px, calc(100vw - 40px)); height: min(600px, calc(100vh - 120px), var(--panel-space, 100vh)); overflow: hidden; border: 1px solid var(--portfolio-line); border-radius: 18px; background: rgba(8, 13, 16, 0.97); color: var(--portfolio-text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); translate: var(--drag-x, 0) var(--drag-y, 0); transform-origin: var(--panel-origin, bottom right); animation: shibaPanelIn 260ms var(--portfolio-ease) both; backdrop-filter: blur(14px); }
+.shiba-assistant__panel { position: fixed; top: var(--panel-top, auto); right: var(--panel-right, max(20px, env(safe-area-inset-right))); bottom: var(--panel-bottom, 78px); left: var(--panel-left, auto); display: flex; flex-direction: column; width: min(380px, calc(100vw - 40px)); height: min(660px, calc(100dvh - 24px)); overflow: hidden; border: 1px solid var(--portfolio-line); border-radius: 18px; background: rgba(8, 13, 16, 0.97); color: var(--portfolio-text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); translate: var(--drag-x, 0) var(--drag-y, 0); transform-origin: var(--panel-origin, bottom right); animation: shibaPanelIn 260ms var(--portfolio-ease) both; backdrop-filter: blur(14px); }
 @keyframes shibaPanelIn { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
 .shiba-assistant__panel[data-dragging] { user-select: none; }
 /* 顶栏三栏：左菜单、中标题、右关闭；按住空白处可拖动整个面板。 */
@@ -651,7 +651,9 @@ html.portfolio-document body {
 .shiba-assistant__header button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); color: var(--portfolio-text); }
 .shiba-assistant__header button:disabled { opacity: 0.35; cursor: default; }
 
-.shiba-assistant__messages { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 16px 14px; scrollbar-width: thin; }
+.shiba-assistant__messages { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 14px; scrollbar-width: none; }
+.shiba-assistant__messages::-webkit-scrollbar { display: none; }
+.shiba-assistant__header, .shiba-assistant__composer { flex-shrink: 0; }
 .shiba-assistant__message { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 14px; }
 .shiba-assistant__message > img { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
 .shiba-assistant__message[data-role="user"] { justify-content: flex-end; }
@@ -685,8 +687,8 @@ html.portfolio-document body {
 @media (max-width: 640px) {
   .shiba-assistant { right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); }
   .shiba-assistant__launcher { width: 42px; height: 42px; }
-  /* 手机上面板铺满全屏，头像按钮让位给面板里的关闭键。 */
-  .shiba-assistant__panel { position: fixed; inset: 0; width: auto; height: 100dvh; border: 0; border-radius: 0; translate: none; }
+  /* 手机上为面板留出安全区，使用面板内的关闭键。 */
+  .shiba-assistant__panel { inset: auto 10px max(12px, env(safe-area-inset-bottom)) auto; width: min(380px, calc(100vw - 20px)); height: min(660px, calc(100dvh - max(12px, env(safe-area-inset-bottom)) - max(12px, env(safe-area-inset-top)))); translate: none; }
   .shiba-assistant__header { cursor: default; }
   .shiba-assistant[data-open] .shiba-assistant__launcher { display: none; }
 }

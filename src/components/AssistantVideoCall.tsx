@@ -1,8 +1,9 @@
+import { playCallEnded, ringWhileWaiting } from "../voice/callSounds";
 import "./assistant-video-call.css";
 import { useEffect, useRef, useState } from 'react';
 import { getVisitorKey } from '../tracking';
 import { recordCall } from '../voice/call-recording';
-import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
+import { Mic, MicOff, PhoneOff } from 'lucide-react';
 import { VOICE_CAPTURE_VERSION } from '../voice/protocol';
 import { watchAudioUpload } from './avatar-audio-health';
 
@@ -124,8 +125,11 @@ function loadSdk() {
   });
 }
 
-export default function AssistantVideoCall({ close, identityName = "视频通话", identityAvatar }: { close(): void; identityName?: string; identityAvatar?: string }) {
+export default function AssistantVideoCall({ close, identityName = "视频通话", identityAvatar, deviceCall = false }: { deviceCall?: boolean; close(): void; identityName?: string; identityAvatar?: string }) {
   const video = useRef<HTMLVideoElement>(null);
+  const selfView = useRef<HTMLVideoElement>(null);
+  const [previewCamera, setPreviewCamera] = useState(false);
+  const [showPanel, setShowPanel] = useState(false);
   const active = useRef<AbortController | null>(null);
   const rtc = useRef<Rtc | null>(null);
   const capture = useRef<Awaited<ReturnType<typeof import('../voice/recorder').captureVoice>> | null>(null);
@@ -134,6 +138,33 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
   const microphoneTrack = useRef<MediaStreamTrack | undefined>(undefined);
   const mounted = useRef(false);
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'connected'>('idle');
+  const cleanView = phase === 'connected';
+  useEffect(() => {
+    const preview = selfView.current;
+    const signal = active.current?.signal;
+    if (phase !== 'connected' || !previewCamera || !preview || !signal || signal.aborted) return;
+    let stream: MediaStream | undefined;
+    let cancelled = false;
+    function stop() {
+      cancelled = true;
+      stream?.getTracks().forEach(track => track.stop());
+      if (preview) preview.srcObject = null;
+    }
+    signal.addEventListener('abort', stop, { once: true });
+    navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user' } })
+      .then(media => {
+        stream = media;
+        if (cancelled) stop();
+        else preview.srcObject = media;
+      }).catch(() => {
+        if (!cancelled) {
+          setPreviewCamera(false);
+          setMessage('本机摄像头未能打开，语音通话可以继续。');
+          setShowPanel(true);
+        }
+      });
+    return () => { signal.removeEventListener('abort', stop); stop(); };
+  }, [phase, previewCamera]);
   const [muted, setMuted] = useState(false);
   const [message, setMessage] = useState('');
   const [hasPicture, setHasPicture] = useState(false);
@@ -290,6 +321,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         const status = await response.json();
         if (!controller.signal.aborted) {
           setAvailability(status.enabled === true ? 'ready' : 'disabled');
+          if (status.enabled === true) void connect();
         }
       } catch {
         if (!controller.signal.aborted) setAvailability('error');
@@ -305,8 +337,31 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     return () => { mounted.current = false; window.removeEventListener('pagehide', leave); leave(); };
   }, []);
 
+  const dialing = phase === 'connecting' || (phase === 'idle' && availability === 'checking');
+  const stopRing = useRef<(() => void) | undefined>(undefined);
+  const endSoundPlayed = useRef(false);
+  function silenceRing() {
+    stopRing.current?.();
+    stopRing.current = undefined;
+  }
+  function soundEnd() {
+    silenceRing();
+    if (!endSoundPlayed.current) playCallEnded();
+    endSoundPlayed.current = true;
+  }
+  function hangUp() {
+    if (dialing || active.current) soundEnd();
+    active.current?.abort();
+    close();
+  }
+  useEffect(() => {
+    if (dialing) stopRing.current = ringWhileWaiting();
+    window.addEventListener('pagehide', silenceRing);
+    return () => { window.removeEventListener('pagehide', silenceRing); silenceRing(); };
+  }, [dialing]);
+
   async function connect() {
-    if (active.current || availability !== 'ready') return;
+    if (active.current) return;
     const selectedMicrophoneId = microphoneIdRef.current;
     const selectedMicrophoneGain = microphoneGainRef.current;
     stopMicrophoneTest();
@@ -328,6 +383,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     const clearMediaTimeout = () => window.clearTimeout(mediaTimeout);
     element?.addEventListener('playing', clearMediaTimeout);
     phaseRef.current = 'connecting';
+    setShowPanel(false);
     mutedRef.current = false;
     setPhase('connecting'); setMessage(''); setMuted(false); setHasPicture(false); setCaptions([]); setMicLevel(0);
     setSpeechStatus('正在连接麦克风…');
@@ -381,6 +437,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
             if (type === 'connecting' && data?.sessionId) recording.bind('/api/admin/analytics/visitors/' + encodeURIComponent(visitor) + '/calls/' + encodeURIComponent(data.sessionId) + '/video');
             if (type === 'error') { failure = data; remoteEnd = true; setCaptions([]); break; }
             if (type === 'end') {
+              soundEnd();
               remoteEnd = true;
               setCaptions([]);
               if (data === 'time_limit') setMessage('本次通话已到时长上限。');
@@ -419,6 +476,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
                 engine.on('audioSubscribeStateChanged', (userId: string, _previous: number, next: number) => {
                   const revision = ++audioRevision;
                   recording?.attach('remote');
+                  if (next === 3 && !signal.aborted) silenceRing();
                   if (next === 3 && engine) void Promise.resolve(engine.getAudioTrack(userId)).then(track => {
                     if (!signal.aborted && revision === audioRevision) recording?.attach('remote', track);
                   }).catch(() => {});
@@ -570,6 +628,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     } catch (error) {
       if (!signal.aborted) failure = error instanceof Error && error.name !== 'TypeError' ? error.message : '通话连接已断开，请稍后重试。';
     } finally {
+      silenceRing();
       void recording?.stop().catch(() => { if (mounted.current && !active.current) setMessage('通话已结束，录像未完整上传。'); });
       controller.abort();
       callStream?.getTracks().forEach(track => track.stop());
@@ -610,23 +669,41 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     } catch { if (rtc.current === engine) setMessage('切换麦克风失败，请重试。'); }
     finally { setAudioControlBusy(false); }
   }
-  return <div className="assistant-video-call">
-    <div className="assistant-video-call__stage">
+  return <div className={`assistant-video-call${' assistant-video-call--' + phase}`}>
+    <section className="assistant-video-call__stage" data-clean={cleanView} aria-label="视频通话">
       <video ref={video} autoPlay playsInline muted
-        onPlaying={() => { if (active.current && !active.current.signal.aborted) setHasPicture(true); }}
+        onPlaying={() => { if (active.current && !active.current.signal.aborted) { silenceRing(); setHasPicture(true); } }}
         style={{ visibility: hasPicture ? 'visible' : 'hidden' }} />
       {!hasPicture && <div role="status" className="assistant-video-call__state">
         {identityAvatar && <img src={identityAvatar} alt="" />}
-        <strong>{phase === 'idle' ? identityName + ' · 视频通话' : '正在连接画面…'}</strong>
-        {phase === 'idle' && <small>{{
-          checking: '正在检查通话状态…',
-          ready: '开始后将保存全程数字人画面、双方声音和对话文字，供账号后台回看。',
+        <strong>{dialing || phase === 'idle' ? identityName : '正在连接画面…'}</strong>
+        {dialing && <small>等待对方接听…</small>}
+        {phase === 'idle' && !dialing && <small>{message || {
+          checking: '',
+          ready: '通话已结束。',
           preview: '当前为管理员预览，请先登录后台。',
           disabled: '暂时无法接通，请稍后再试。',
           error: '暂时无法读取通话状态，请返回后重试。',
         }[availability]}</small>}
+        {!deviceCall && phase === 'connecting' && <small>本次通话将保存全程画面、双方声音和对话文字。</small>}
       </div>}
-    </div>
+      {phase === 'connected' && previewCamera && <video className="assistant-video-call__self" ref={selfView} autoPlay playsInline muted aria-label="本机摄像头预览" />}
+      {deviceCall && !cleanView && <button className="assistant-video-call__hangup" aria-label={dialing ? "挂断" : "返回聊天"} onClick={hangUp}><PhoneOff size={26} /></button>}
+      {cleanView && <>
+        <button className="assistant-video-call__surface" aria-label="通话菜单" aria-expanded={showPanel} onClick={() => setShowPanel(value => !value)} />
+        {(showPanel || blockedAudioUser) && <div className="assistant-video-call__sheet" role="group" aria-label="通话操作">
+          <button type="button" onClick={() => void toggleMute()} disabled={audioControlBusy} aria-pressed={muted}>{muted ? '取消静音' : '静音'}</button>
+          <button type="button" onClick={() => setPreviewCamera(value => !value)} aria-pressed={previewCamera}>{previewCamera ? '关闭自拍小窗' : '打开自拍小窗'}</button>
+          {manualSend && !muted && <button type="button" onClick={() => capture.current?.flush()}>发送当前语音</button>}
+          {blockedAudioUser && <button type="button" onClick={() => {
+            try { rtc.current?.resumeRemoteAudioStream(blockedAudioUser); setBlockedAudioUser(''); }
+            catch { setMessage('恢复数字人声音失败，请重试。'); }
+          }}>播放数字人声音</button>}
+          {message && <p role="status">{message}</p>}
+        </div>}
+        <button className="assistant-video-call__hangup" aria-label="挂断" onClick={hangUp}><PhoneOff size={26} /></button>
+      </>}
+    </section>
       {phase !== 'idle' && captions.length > 0 && <div ref={captionBox} className="assistant-video-call__captions" aria-live="polite">
         {captions.map(caption => <p key={caption.id} className="assistant-video-call__caption" data-role={caption.role}
           aria-label={caption.role === 'user' ? '你说' : identityName + '说'}>
@@ -634,7 +711,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         </p>)}
       </div>}
     {message && <p role="status" className="assistant-video-call__message">{message}</p>}
-    {phase !== 'idle' && <p role="status" className="assistant-video-call__progress"><span aria-hidden="true" />{muted ? '麦克风已静音' : speechStatus}</p>}
+    {phase === 'connected' && <p role="status" className="assistant-video-call__progress"><span aria-hidden="true" />{muted ? '麦克风已静音' : speechStatus}</p>}
     <div className="assistant-video-call__controls">
       {phase !== 'connecting' && <div className="assistant-video-call__audio">
         <details className="assistant-video-call__devices">
@@ -671,6 +748,9 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         </small>}
       </div>}
       <div className="assistant-video-call__actions">
+        {phase !== 'connecting' && <label className="assistant-video-call__camera"><input type="checkbox" checked={previewCamera}
+          onChange={event => setPreviewCamera(event.target.checked)} />显示自己的摄像头（仅本机）</label>}
+        {phase === 'connected' && <button type="button" onClick={() => setShowPanel(false)}>返回清屏通话</button>}
         {phase !== 'idle' && blockedAudioUser && <button type="button" onClick={() => {
           setBlockedAudioUser('');
           try { rtc.current?.resumeRemoteAudioStream(blockedAudioUser); }
@@ -680,13 +760,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
           {muted ? <MicOff size={16} /> : <Mic size={16} />}{muted ? '取消静音' : '静音'}
         </button>}
         {phase === 'connected' && !muted && manualSend && <button type="button" onClick={() => capture.current?.flush()}>发送当前语音</button>}
-        {phase === 'idle'
-          ? <button type="button" data-primary disabled={availability !== 'ready'} onClick={() => void connect()}><Phone size={16} />开始通话</button>
-        : <button type="button" data-danger onClick={() => {
-          setMicLevel(0);
-          active.current?.abort();
-        }}><PhoneOff size={16} />{phase === 'connecting' ? '取消' : '挂断'}</button>}
-        <button type="button" onClick={close}>返回聊天</button>
+        <button type="button" onClick={hangUp}>{phase === 'idle' && availability !== 'checking' ? '返回聊天' : '取消通话'}</button>
       </div>
     </div>
   </div>;

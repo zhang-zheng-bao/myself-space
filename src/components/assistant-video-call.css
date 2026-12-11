@@ -1,6 +1,6 @@
 .shiba-assistant__panel[data-call-entry] .shiba-assistant__header { grid-template-columns: 32px 1fr 32px 32px; }
 .assistant-video-call { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; padding: 14px; min-height: 0; overflow: auto; }
-.assistant-video-call__stage { position: relative; flex: 0 0 auto; height: clamp(160px, 28vh, 250px); overflow: hidden; border-radius: 16px; background: radial-gradient(ellipse at top, #243c34, #101916 75%); color: #f4f7f5; }
+.assistant-video-call__stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; border-radius: 16px; background: #141414; color: #f4f7f5; }
 .assistant-video-call__stage video { width: 100%; height: 100%; object-fit: contain; }
 .assistant-video-call__state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 20px; text-align: center; }
 .assistant-video-call__state img { width: 58px; height: 58px; object-fit: cover; border: 3px solid #ffffff26; border-radius: 50%; }
@@ -36,5 +36,43 @@
 .assistant-video-call__controls button[data-primary]:hover { background: #20785a; }
 .assistant-video-call__controls button[data-danger]:hover { background: #bb3e43; }
 .assistant-video-call__message { margin: 0; padding: 10px 12px; border-radius: 10px; background: #b07b2018; font-size: .78rem; line-height: 1.5; }
-@media (max-height: 700px) { .assistant-video-call { gap: 8px; padding: 10px; } .assistant-video-call__stage { height: 160px; } .assistant-video-call__captions { max-height: 110px; } }
+@media (max-height: 700px) { .assistant-video-call { gap: 8px; padding: 10px; } .assistant-video-call__captions { max-height: 110px; } }
 @media (prefers-reduced-motion: reduce) { .assistant-video-call * { transition: none !important; } }
+.assistant-video-call__stage { width: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
+.assistant-video-call__stage[data-clean="true"] {
+  flex: 1; min-height: 0; width: auto; max-width: 100%; height: 100%; aspect-ratio: 9 / 16;
+  margin: auto; border-radius: 0; background: #101513;
+}
+
+.assistant-video-call__stage[data-clean="true"] > video:first-child { object-fit: cover; }
+.assistant-video-call__stage video.assistant-video-call__self {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px;
+  width: 23%; height: auto; aspect-ratio: 3 / 4; border-radius: 12px;
+  object-fit: cover; transform: scaleX(-1); box-shadow: 0 2px 12px #0006;
+}
+.assistant-video-call__surface {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent;
+}
+.assistant-video-call__hangup {
+  position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); display: grid; place-items: center; width: 60px; height: 60px;
+  border: 0; border-radius: 50%; background: #df3847; color: white; cursor: pointer;
+}
+.assistant-video-call__camera { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; font-size: .8rem; }
+.assistant-video-call--idle .assistant-video-call__audio,
+.assistant-video-call--idle .assistant-video-call__camera { display: none; }
+.assistant-video-call--connected > :not(.assistant-video-call__stage) { display: none; }
+.assistant-video-call__sheet {
+  position: absolute; inset: auto 0 0; padding: 16px 12px calc(98px + env(safe-area-inset-bottom));
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+  background: #17201ff2; border-radius: 18px 18px 0 0;
+}
+.assistant-video-call__sheet button {
+  padding: 10px 14px; border: 0; border-radius: 10px; color: white; background: #33423e; cursor: pointer;
+}
+.assistant-video-call__actions > button:only-of-type { grid-column: 1 / -1; }
+@media (max-width: 640px) {
+  .shiba-assistant .shiba-assistant__panel:has(.assistant-video-call) {
+    inset: auto 10px max(12px, env(safe-area-inset-bottom)); width: auto; height: min(76dvh, 600px); border-radius: 18px;
+  }
+}

@@ -8,9 +8,6 @@ export const homeApps: Record<HomeDevice, HomeApp[]> = {
   tablet: ['photos:相册','videos:视频','works:作品','posts:图文','slides:演示'].map((v,i) => ({id:v.split(':')[0],label:v.split(':')[1],x:112+i*170,y:300,size:76})),
   phone: [{id:'wechat',label:'微信',x:84,y:728,size:64},{id:'music',label:'音乐',x:252,y:728,size:64}],
 };
-export const laptopDesktopApps = homeApps.laptop.map((app, index) => ({
-  ...app, x: 30, y: 52 + index * 89, size: 50,
-}));
 export const wallpaperUrl = wallpaperImage;
 const uri = (svg: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 // Embed the bitmap so SVG images also render it in Three.js canvas textures.
@@ -29,7 +26,7 @@ function iconMarkup(id:string,x:number,y:number,size:number) {
  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 100 100"><defs><linearGradient id="${gradient}" x1="0%" y1="0%" x2="28%" y2="100%"><stop stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs><rect x="2" y="2" width="96" height="96" rx="23" fill="url(#${gradient})" stroke="#ffffff" stroke-opacity=".35"/>${glyphs[`./assets/tdesign/${id}.svg`]}</svg>`;
 }
 export const appIconUrl = (id:string) => uri(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${iconMarkup(id,0,0,100)}</svg>`);
-export function homeScreenUrl(device:HomeDevice, time=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})) {
+export function homeScreenUrl(device:HomeDevice, time=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}), runningApps: readonly string[] = []) {
  const [w,h]=homeSize[device];
  const text=(x:number,y:number,value:string,size=16,extra='')=>`<text x="${x}" y="${y}" font-size="${size}" ${extra}>${value}</text>`;
  let ui='';
@@ -46,7 +43,6 @@ export function homeScreenUrl(device:HomeDevice, time=new Date().toLocaleTimeStr
     </g>
     ${text(1004,20,time,12,'text-anchor="end"')}
     <rect x="324" y="540" width="376" height="76" rx="19" fill="#fff" fill-opacity=".23" stroke="#fff" stroke-opacity=".3"/>`;
-  laptopDesktopApps.forEach(a=>{ui+=iconMarkup(a.id,a.x,a.y,a.size)+text(a.x+a.size/2,a.y+a.size+17,a.label,14,'text-anchor="middle"');});
  } else {
   ui=text(26,32,time,15)+text(w-26,32,device==='phone'?'5G · 86%':'Wi-Fi · 86%',14,'text-anchor="end"');
   ui+=text(device==='phone'?200:76,device==='phone'?190:170,time,device==='phone'?80:86,device==='phone'?'text-anchor="middle" font-weight="200"':'font-weight="200"');
@@ -54,6 +50,6 @@ export function homeScreenUrl(device:HomeDevice, time=new Date().toLocaleTimeStr
   else ui+=text(80,212,'点开一个应用看看',21,'opacity=".8"');
   ui+='<rect x="'+(w/2-65)+'" y="'+(h-18)+'" width="130" height="5" rx="3" fill="#fff" fill-opacity=".8"/>';
  }
- homeApps[device].forEach(a=>{ui+=iconMarkup(a.id,a.x,a.y,a.size)+(device==='laptop'?`<circle cx="${a.x+a.size/2}" cy="609" r="2" fill="#eef2fa"/>`:device==='phone'?'':text(a.x+a.size/2,a.y+a.size+21,a.label,16,'text-anchor="middle"'));});
+ homeApps[device].forEach(a=>{ui+=iconMarkup(a.id,a.x,a.y,a.size)+(device==='laptop' && runningApps.includes(a.id)?`<circle cx="${a.x+a.size/2}" cy="609" r="2" fill="#eef2fa"/>`:device!=='tablet'?'':text(a.x+a.size/2,a.y+a.size+21,a.label,16,'text-anchor="middle"'));});
  return uri(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice">${wallpaper(device)}</svg><g fill="white" font-family="Segoe UI,Microsoft YaHei,sans-serif">${ui}</g></svg>`);
 }

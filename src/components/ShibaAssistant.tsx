@@ -1,3 +1,4 @@
+import { enableCallSounds } from "../voice/callSounds";
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowUp, Menu, Move, Phone, RotateCcw, Square, Trash2, X } from "lucide-react";
 import { getVisitorKey } from "../tracking";
@@ -131,14 +132,15 @@ export default function ShibaAssistant({ ready = true }: { ready?: boolean }) {
     if (!box) return;
     const below = box.top + box.height / 2 < window.innerHeight / 2;
     const alignLeft = box.left + box.width / 2 < window.innerWidth / 2;
+    const height = Math.min(660, window.innerHeight - 24);
+    const width = Math.min(380, window.innerWidth - 40);
+    const top = below ? box.bottom + 12 : box.top - height - 12;
     setPlacement({
-      "--panel-top": below ? `${box.bottom + 12}px` : "auto",
-      "--panel-bottom": below ? "auto" : `${window.innerHeight - box.top + 12}px`,
-      "--panel-left": alignLeft ? `${box.left}px` : "auto",
-      "--panel-right": alignLeft ? "auto" : `${window.innerWidth - box.right}px`,
+      "--panel-top": `${clamp(top, 12, window.innerHeight - height - 12)}px`,
+      "--panel-bottom": "auto",
+      "--panel-left": `${clamp(alignLeft ? box.left : box.right - width, 12, window.innerWidth - width - 12)}px`,
+      "--panel-right": "auto",
       "--panel-origin": `${below ? "top" : "bottom"} ${alignLeft ? "left" : "right"}`,
-      // 球在半中间时，面板高度收到剩余空间以内，不压住球。
-      "--panel-space": `${Math.max(320, below ? window.innerHeight - box.bottom - 20 : box.top - 20)}px`,
     } as CSSProperties);
   };
 
@@ -436,7 +438,7 @@ export default function ShibaAssistant({ ready = true }: { ready?: boolean }) {
         <header className="shiba-assistant__header" onPointerDown={startDrag}>
           <button type="button" data-track="assistant:menu" onClick={() => setMenuOpen(value => !value)} aria-label="菜单" aria-expanded={menuOpen} title="菜单"><Menu size={18} /></button>
           <strong>小柴</strong>
-          {!showCall && <button type="button" data-track="assistant:video-call" onClick={() => { setMenuOpen(false); setShowCall(true); }} aria-label="数字人通话" title="数字人通话"><Phone size={17} /></button>}
+          {!showCall && <button type="button" data-track="assistant:video-call" onClick={() => { enableCallSounds(); setMenuOpen(false); setShowCall(true); }} aria-label="数字人通话" title="数字人通话"><Phone size={17} /></button>}
           <button type="button" data-track="assistant:close" onClick={close} aria-label="关闭小助手" title="关闭"><X size={18} /></button>
           {menuOpen && <div className="shiba-assistant__menu" role="menu">
             <button type="button" role="menuitem" data-track="assistant:reset" onClick={() => { setMenuOpen(false); resetConversation(); }} disabled={!messages.length}><RotateCcw size={14} />新对话</button>

@@ -383,7 +383,6 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 .desk-wx__msg--user .desk-wx__bubble { background: #95ec69; }
 .desk-wx__msg--user .desk-wx__bubble::before { right: -9px; border-left-color: #95ec69; }
 .desk-wx__bubble.is-error { color: #fa5151; }
-.desk-wx__me-avatar { flex: none; width: 40px; height: 40px; border-radius: 6px; display: grid; place-items: center; background: #c9d4e0; color: #fff; }
 .desk-wx__input { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 26px; background: #f6f6f6; border-top: .5px solid #d9d9d9; color: #191919; }
 .desk-wx__round { flex: none; width: 27px; height: 27px; border: 1.4px solid #191919; border-radius: 50%; display: grid; place-items: center; }
 .desk-wx__input input { flex: 1; min-width: 0; height: 38px; padding: 0 10px; border: 0; border-radius: 4px; background: #fff; color: #191919; font: inherit; font-size: 16px; outline: none; }
@@ -558,10 +557,16 @@ button.desk-wx__setting { cursor: pointer; }
 .desk-wx__input--owner { padding-bottom: 26px; }
 .desk-wx__input--owner > button { border: 0; background: none; padding: 0; color: inherit; display: flex; cursor: pointer; }
 .desk-wx__input--owner .desk-wx__call-entry { flex: 1; background: #fff; border-radius: 5px; height: 40px; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 15px; }
-.desk-wx__more { background: #f7f7f7; padding: 8px 22px 32px; }
-.desk-wx__more button { display: flex; flex-direction: column; gap: 8px; align-items: center; border: 0; background: none; padding: 8px; color: #666; cursor: pointer; }
-.desk-wx__more-icon { width: 58px; height: 58px; display: grid; place-items: center; background: #fff; border-radius: 12px; color: #222; }
-.desk-wx__more span { font-size: 12px; }
+.wx-composer__actions { padding: 16px 20px 20px; border-top: 1px solid #dedede; background: #f5f5f5; }
+.wx-composer__actions button { display: grid; justify-items: center; gap: 6px; padding: 0; background: transparent; border: 0; color: #333; font: inherit; font-size: 12px; cursor: pointer; }
+.wx-composer__actions svg { box-sizing: content-box; padding: 14px; border-radius: 12px; background: white; }
+.desk-wx__call-sheet button svg { vertical-align: middle; margin-right: 8px; }
+.desk-wx__call-backdrop { position: absolute; inset: 0; z-index: 10; display: flex; align-items: flex-end; background: rgb(0 0 0 / 55%); }
+.desk-wx__call-sheet { width: 100%; overflow: hidden; border-radius: 16px 16px 0 0; background: white; padding-bottom: 10px; }
+.desk-wx__call-sheet button { display: block; width: 100%; min-height: 50px; border: 0; background: white; color: #171717; font: inherit; cursor: pointer; }
+.desk-wx__call-sheet button + button { border-top: 7px solid #f4f4f4; }
+.desk-wx__call-sheet button:active { background: #ededed; }
+.desk-wx__call-sheet button:focus-visible { outline-offset: -3px; }
 .desk-wx__messages { gap: 20px; padding: 18px 12px; }
 .desk-wx__system { color: #999; background: none; }
 .desk-wx__nav { border-bottom: .5px solid #e3e3e3; }
@@ -707,6 +712,8 @@ button.desk-wx__setting { cursor: pointer; }
 .desk-sheet-home__apps button:active img { transform: scale(.92); }
 .desk-sheet-home__apps button { user-select: none; -webkit-tap-highlight-color: transparent; }
 .desk-sheet-home__apps button:hover img { filter: brightness(1.08); }
+.desk-sheet-home__apps [data-running] { position: relative; }
+.desk-sheet-home__apps [data-running]::after { content: ""; position: absolute; bottom: -7px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .desk-sheet-home__apps button:focus-visible { outline: none; }
 .desk-sheet-home__apps button:focus-visible img { outline: 2px solid white; outline-offset: 3px; }
 
@@ -727,3 +734,27 @@ button.desk-wx__setting { cursor: pointer; }
   .shelf-reader__frame { width: min(91vw, 50dvh); height: auto; aspect-ratio: 2 / 3; }
   .shelf-reader__cover { width: 100%; }
 }
+
+.desk-decks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr)); gap:18px; align-content:start; }
+.desk-deck { color:inherit; background:none; border:0; text-align:left; padding:0; display:grid; gap:5px; cursor:pointer; font:inherit; }
+.desk-deck__preview { position:relative; display:grid; place-items:center; aspect-ratio:16/9; border-radius:10px; overflow:hidden; color:white; background:linear-gradient(125deg,#334b75,#6493a7); }
+.desk-deck:nth-child(3n+2) .desk-deck__preview { background:linear-gradient(125deg,#774448,#c28a69); }
+.desk-deck:nth-child(3n) .desk-deck__preview { background:linear-gradient(125deg,#3b5050,#88a582); }
+.desk-deck__preview img { width:100%; height:100%; object-fit:cover; }
+.desk-deck__preview i { position:absolute; right:9px; bottom:9px; display:grid; place-items:center; width:27px; height:27px; background:#0006; border-radius:50%; }
+.desk-deck small { opacity:.66; }
+.desk-music { padding:clamp(16px,5%,32px); align-items:stretch; color:#fff5f1; background:radial-gradient(ellipse at 30% 15%,#984546,transparent 65%),linear-gradient(160deg,#702b33,#291622 82%); border-radius:14px; }
+.desk-music__turntable { position:relative; width:min(82%,250px); margin:12px auto 10px; }
+.desk-music__cover { width:100%; height:auto; aspect-ratio:1; background:repeating-radial-gradient(circle,#151418 0 2px,#27262a 3px,#161518 4px); }
+.desk-music__cover img { width:58%; height:58%; border-radius:50%; }
+.desk-music__arm { position:absolute; top:-3%; right:8%; width:8px; height:34%; background:linear-gradient(90deg,#aaa,#fff,#bab8b6); transform-origin:top; transform:rotate(18deg); border-radius:5px; box-shadow:2px 3px 5px #0006; }
+.desk-music__arm::after { content:""; position:absolute; bottom:-5px; left:-3px; width:12px; height:18px; background:#dedad4; border-radius:3px; }
+.desk-music__title { font-size:1.15rem; }
+.desk-music__artist,.desk-music__times { color:#e2c9ca; }
+.desk-music__seek { width:100%; accent-color:#fff4f0; height:14px; margin:7px 0 0; }
+.desk-music__times { display:flex; justify-content:space-between; font-size:.72rem; font-variant-numeric:tabular-nums; }
+.desk-music__controls { align-items:center; justify-content:center; }
+.desk-music__controls button:not(:nth-child(2)) { background:transparent; color:inherit; }
+.desk-music__controls button:disabled { opacity:.35; }
+.desk-music__queue { display:flex; align-items:center; gap:8px; align-self:flex-end; border:0; padding:6px; background:transparent; color:inherit; cursor:pointer; }
+.desk-music__list button[aria-current="true"] { color:#ffc6b2; }
