@@ -15,7 +15,7 @@ import { createDeskScene, notebookPaperColor, type DeskHotspot, type DeskScene }
 import { appIconUrl, homeApps, homeSize, homeScreenUrl, wallpaperUrl, type HomeDevice } from "./deviceAppearance";
 import "./desk.css";
 import "./phoneMusic.css";
-import wechatOwnerAvatar from "./assets/wechat-owner-avatar.jpg";
+import ownerAvatar from "./assets/wechat-owner-avatar.jpg";
 import { toolUrl } from "../toolNavigation";
 import { universityBooks, readUniversityBooks } from "./universityBooks";
 
@@ -749,7 +749,6 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
   const top = stack[stack.length - 1];
   useEffect(() => { const list = listRef.current; if (list) list.scrollTop = list.scrollHeight; }, [chat.messages, ownerMessages, top]);
   const owner = data.profile.name?.trim() && data.profile.name.trim() !== "主人" ? data.profile.name.trim() : "张正宝";
-  const ownerAvatar = data.profile.avatar?.trim() || wechatOwnerAvatar;
   const pageCopy = data.profile.pageCopy || {};
   const offline = Boolean(chat.config && !chat.config.enabled);
   const lastMessage = [...chat.messages].reverse().find(m => stripThinking(m.content));

@@ -589,16 +589,19 @@ button.desk-wx__setting { cursor: pointer; }
 .desk-phone:has(.wx-composer__actions) {
   container-type: size;
   --wx-row: clamp(42px, 7.2cqh, 57px);
-  --wx-gap: clamp(15px, 3.6cqh, 32px);
+  --wx-gap: clamp(14px, 2.6cqh, 22px);
 }
 .wx-composer__actions {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   align-items: start;
-  padding: var(--wx-gap) 4% 0;
-  height: calc(3 * var(--wx-row) + var(--wx-gap) + 98px);
+  /* 一排图标和文字高 78px，默认再留一排。 */
+  padding: var(--wx-gap) 4% calc(78px + 2 * var(--wx-gap));
   border-top: 1px solid #dedede;
   background: #f5f5f5;
+}
+.wx-composer:has(+ .desk-wx__call-backdrop) .wx-composer__actions {
+  padding-bottom: calc(3 * var(--wx-row) + 8px + var(--wx-gap));
 }
 .wx-composer .wx-composer__actions button {
   display: grid; justify-items: center; gap: 6px; padding: 0;
@@ -627,6 +630,7 @@ button.desk-wx__setting { cursor: pointer; }
 .desk-wx__call-sheet button:active { background: #ededed; }
 .desk-wx__call-sheet button:focus-visible { outline-offset: -3px; }
 @media (prefers-reduced-motion: no-preference) {
+  .wx-composer__actions { transition: padding-bottom .23s cubic-bezier(.2,.75,.25,1); }
   .desk-wx__call-backdrop { animation: wx-dim .18s ease-out; }
   .desk-wx__call-sheet { animation: wx-sheet .23s cubic-bezier(.2,.75,.25,1); }
 }
