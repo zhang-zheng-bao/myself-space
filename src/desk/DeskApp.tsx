@@ -1082,6 +1082,8 @@ function NotebookSpread({ data, scene, ready, close }: { ready: boolean; data: P
     if (index === 0 && step < 0) return close();
     if (index + step >= pageCount) return;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const gradient = scene?.notebookPaperGradient();
+      if (gradient) sheet.current?.style.setProperty("--paper-light", gradient);
       setTurn({ previous: index, forward: step > 0, offset: reading.current?.scrollTop || 0 });
     }
     setSelected(index + step);

@@ -414,7 +414,7 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
   font-family: "KaiTi", "STKaiti", "Kaiti SC", "Ink Serif", "Songti SC", serif;
 }
 .poetry-reading {
-  position: absolute; inset: 7% 7% 12% 12%; overflow: auto; overscroll-behavior: contain;
+  position: absolute; inset: 7% 7% 1% 12%; overflow: auto; overscroll-behavior: contain;
   scrollbar-width: thin; scrollbar-color: #81735960 transparent; overflow-wrap: anywhere;
 }
 .poetry-reading { --row: 28px; }
@@ -442,12 +442,12 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 .poetry-strip { position: absolute; inset: 0; transform-style: preserve-3d; }
 .poetry-strip-front, .poetry-strip-back {
   position: absolute; inset: 0; clip-path: var(--slice); backface-visibility: hidden;
-  background: #eee8dc linear-gradient(94deg, #ddd3c2, #f4eee2 8%, #f7f2e7 75%, #eee7da) center / cover;
+  background: #eee8dc var(--paper-light, linear-gradient(94deg, #ddd3c2, #f4eee2 8%, #f7f2e7 75%, #eee7da)) center / cover;
 }
 .poetry-strip-front::after, .poetry-strip-back::after { content: ""; position: absolute; inset: 0; background: #574839; opacity: var(--shade, 0); }
 .poetry-strip-back {
   backface-visibility: visible; transform: translateZ(-.12px);
-  background-image: repeating-linear-gradient(to bottom, transparent 0 23px, #81756545 23px 24px, transparent 24px 28px), linear-gradient(94deg, #ddd3c2, #f4eee2 8%, #f7f2e7 75%, #eee7da);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 23px, #81756545 23px 24px, transparent 24px 28px), var(--paper-light, linear-gradient(94deg, #ddd3c2, #f4eee2 8%, #f7f2e7 75%, #eee7da));
   background-size: 81% 81%, cover; background-position: 63% 37%, center; background-repeat: no-repeat;
 }
 .poetry-strip .poetry-reading { scrollbar-width: none; }

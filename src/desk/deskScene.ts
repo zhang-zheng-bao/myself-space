@@ -25,6 +25,7 @@ export type DeskSceneOptions = {
 };
 
 export type DeskScene = {
+  notebookPaperGradient(): string | undefined;
   showTurnedNotebookPage(visible: boolean): void;
   notebookCoveredFraction(): number;
   screenTransform(hotspot: DeskHotspot, width: number, height: number): string | null;
@@ -1589,6 +1590,29 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const box = new THREE.Box3();
   const corner = new THREE.Vector3();
   return {
+    notebookPaperGradient() {
+      const sample = document.createElement("canvas");
+      sample.width = 4;
+      sample.height = 1;
+      const ctx = sample.getContext("2d");
+      if (!ctx) return;
+      // Read the lit page while the WebGL drawing buffer still holds this frame.
+      renderer.render(scene, camera);
+      const stops = [0.025, 0.15, 0.55, 0.96];
+      stops.forEach((u, i) => {
+        const point = paper.localToWorld(new THREE.Vector3((u - 0.5) * 0.146, 0.006, 0)).project(camera);
+        const x = (1 + point.x) * canvas.width / 2;
+        const y = (1 - point.y) * canvas.height / 2;
+        ctx.drawImage(canvas, x - 2, y - 2, 4, 4, i, 0, 1, 1);
+      });
+      const pixels = ctx.getImageData(0, 0, stops.length, 1).data;
+      if (stops.some((_, i) => pixels[i * 4 + 3] < 255)) return;
+      const colors = stops.map((u, i) => {
+        const [r, g, b] = pixels.subarray(i * 4, i * 4 + 3);
+        return `rgb(${r} ${g} ${b}) ${u * 100}%`;
+      });
+      return `linear-gradient(90deg, ${colors.join(", ")})`;
+    },
     showTurnedNotebookPage(visible) { leaf.visible = visible; },
     notebookCoveredFraction() {
       if (bookOpening === 0 || bookOpening === 1) return 1 - bookOpening;
