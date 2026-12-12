@@ -998,14 +998,65 @@ function PoemText({ poem }: { poem?: Poem }) {
   </div>;
 }
 
-function NotebookSpread({ data, scene, close }: { data: PortfolioData; scene: DeskScene | null; close(): void }) {
+const paperSections = 12;
+
+function TurningPaper({ forward, offset, children, finish }: {
+  forward: boolean; offset: number; children: ReactNode; finish(): void;
+}) {
+  const leaf = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = leaf.current as HTMLDivElement;
+    const strips = Array.from(element.querySelectorAll<HTMLElement>(".poetry-strip"));
+    element.querySelectorAll(".poetry-reading").forEach(node => { node.scrollTop = offset; });
+    const width = element.clientWidth;
+    const start = performance.now();
+    let frame = 0;
+    const draw = (now: number) => {
+      const elapsed = Math.min(1, Math.max(0, (now - start) / 850));
+      const t = forward ? elapsed : 1 - elapsed;
+      const lift = t * t * (3 - 2 * t);
+      const bend = Math.sin(Math.PI * lift);
+      let x = 0, z = 0;
+      strips.forEach((strip, i) => {
+        const u = (i + .5) / strips.length;
+        const angle = Math.PI * lift + bend * (u - .5) * 1.85;
+        const dx = width / strips.length;
+        strip.style.transform = `translate3d(${x - i * dx}px,0,${z}px) rotateY(${-angle}rad)`;
+        strip.style.setProperty("--shade", String(.15 * Math.abs(Math.sin(angle))));
+        x += Math.cos(angle) * dx;
+        z += Math.sin(angle) * dx;
+      });
+      element.style.setProperty("--shadow", String(.19 * bend));
+      if (elapsed < 1) frame = requestAnimationFrame(draw);
+      else finish();
+    };
+    draw(start);
+    return () => cancelAnimationFrame(frame);
+  }, [forward, offset, finish]);
+  return <div ref={leaf} className="poetry-leaf" aria-hidden="true">
+    {Array.from({ length: paperSections }, (_, i) => {
+      const left = 100 * i / paperSections;
+      const right = 100 * (paperSections - i - 1) / paperSections;
+      return <div key={i} className="poetry-strip" style={{
+        transformOrigin: `${left}% center`,
+        "--slice": `inset(0 max(0%, calc(${right}% - .4px)) 0 ${left}%)`,
+      } as CSSProperties}>
+        <div className="poetry-strip-front"><div className="poetry-reading">{children}</div></div>
+        <div className="poetry-strip-back" />
+      </div>;
+    })}
+  </div>;
+}
+
+function NotebookSpread({ data, scene, ready, close }: { ready: boolean; data: PortfolioData; scene: DeskScene | null; close(): void }) {
   const poems = (data.profile.pageCopy?.poemList || []).filter(poem => poem.text?.trim());
   const [selected, setSelected] = useState(0);
-  const index = Math.min(selected, Math.max(0, poems.length - 1));
+  const pageCount = Math.max(2, poems.length);
+  const index = Math.min(selected, pageCount - 1);
   const [turn, setTurn] = useState<{ previous: number; forward: boolean; offset: number } | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const reading = useRef<HTMLElement>(null);
-  const turning = useRef<HTMLDivElement>(null);
+  const finishTurn = useCallback(() => setTurn(null), []);
   const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!scene || !sheet.current) return;
@@ -1014,14 +1065,12 @@ function NotebookSpread({ data, scene, close }: { data: PortfolioData; scene: De
     const align = () => {
       const transform = scene.screenTransform("notebook", 360, 508);
       if (transform) element.style.transform = transform;
+      element.style.setProperty("--covered", scene.notebookCoveredFraction() * 100 + "%");
       frame = requestAnimationFrame(align);
     };
     align();
     return () => cancelAnimationFrame(frame);
   }, [scene]);
-  useLayoutEffect(() => {
-    if (turning.current && turn) turning.current.scrollTop = turn.forward ? turn.offset : 0;
-  }, [turn]);
   useEffect(() => {
     closeButton.current?.focus({ preventScroll: true });
     const escape = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
@@ -1029,29 +1078,40 @@ function NotebookSpread({ data, scene, close }: { data: PortfolioData; scene: De
     return () => window.removeEventListener("keydown", escape);
   }, [close]);
   const flip = (step: number) => {
-    if (turn || poems.length < 2) return;
+    if (!ready || turn) return;
+    if (index === 0 && step < 0) return close();
+    if (index + step >= pageCount) return;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setTurn({ previous: index, forward: step > 0, offset: reading.current?.scrollTop || 0 });
     }
-    setSelected((index + step + poems.length) % poems.length);
+    setSelected(index + step);
   };
   const visibleIndex = turn && !turn.forward ? turn.previous : index;
+  const turned = (turn ? Math.min(turn.previous, index) : index) > 0;
   useLayoutEffect(() => {
-    scene?.showTurnedNotebookPage(visibleIndex > 0);
+    scene?.showTurnedNotebookPage(turned);
     return () => scene?.showTurnedNotebookPage(false);
-  }, [scene, visibleIndex]);
-  return <div data-turned={visibleIndex > 0} className={'poetry-desk' + (scene ? '' : ' poetry-desk--flat')}>
+  }, [scene, turned]);
+  const page = (number: number) => poems[number] || number === 0
+    ? <PoemText poem={poems[number]} />
+    : <div className="poetry-ruled" aria-label="空白页" />;
+  return <div data-turned={turned} className={'poetry-desk' + (scene ? '' : ' poetry-desk--flat')}
+    onKeyDown={event => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        flip(event.key === "ArrowRight" ? 1 : -1);
+      }
+    }}>
     <div ref={sheet} className="poetry-sheet" role="region" aria-label="诗与随笔">
-      <article key={visibleIndex} ref={reading} className="poetry-reading" tabIndex={0}><PoemText poem={poems[visibleIndex]} /></article>
-      {turn && <div className={'poetry-leaf ' + (turn.forward ? 'turn-forward' : 'turn-back')} aria-hidden="true"
-        onAnimationEnd={() => setTurn(null)}>
-        <div ref={turning} className="poetry-reading"><PoemText poem={poems[turn.forward ? turn.previous : index]} /></div>
-      </div>}
-      <footer>
-        {poems.length > 1 && <button aria-label="上一篇" onClick={() => flip(-1)}><ChevronLeft size={18}/></button>}
-        {poems.length > 0 && <span aria-live="polite">{index + 1} / {poems.length}</span>}
-        {poems.length > 1 && <button aria-label="下一篇" onClick={() => flip(1)}><ChevronRight size={18}/></button>}
-      </footer>
+      <button className="poetry-left-page" aria-label={index === 0 ? "点击左侧封壳合上" : "点击左页向前翻"} disabled={!ready || !!turn} onClick={() => flip(-1)} />
+      <div className="poetry-right-page" onClick={() => {
+        if (!window.getSelection()?.toString()) flip(1);
+      }}>
+        <article key={visibleIndex} ref={reading} className="poetry-reading" tabIndex={0}>{page(visibleIndex)}</article>
+      </div>
+      {turn && <TurningPaper forward={turn.forward} offset={turn.forward ? turn.offset : 0} finish={finishTurn}>
+        {page(turn.forward ? turn.previous : index)}
+      </TurningPaper>}
     </div>
     <button ref={closeButton} className="desk-focus-close" aria-label="合上笔记本" onClick={close}><X size={20}/></button>
   </div>;
@@ -1407,7 +1467,7 @@ export default function DeskApp() {
       <canvas ref={canvasRef} className="desk-canvas" aria-label="三维书桌场景，可以点击桌上的物品" />
       {webglFailed && !open && <div className="desk-fallback">你的浏览器不支持 3D 画面，可以用下方按钮打开各个物品。</div>}
 
-      {(shelfFocused || focusedDevice) && !open && selectedBook === null && <button className="desk-focus-close" type="button" aria-label="返回书桌" onClick={closeShelf}><X size={20}/></button>}
+      {(shelfFocused || (focusedDevice && focusedDevice !== "notebook")) && !open && selectedBook === null && <button className="desk-focus-close" type="button" aria-label="返回书桌" onClick={closeShelf}><X size={20}/></button>}
       {!focusedDevice && !shelfFocused && <header className="desk-hud">
         <ThemePicker current="desk" />
       </header>}
@@ -1434,7 +1494,7 @@ export default function DeskApp() {
       {selectedBook !== null && <ShelfBookReader scene={sceneRef.current} index={selectedBook} onClosed={() => setSelectedBook(null)} title={universityBooks[selectedBook].title}>
         <UniversitySpread index={selectedBook} data={data} />
       </ShelfBookReader>}
-      {open?.kind === "notebook" && <NotebookSpread data={data} scene={sceneRef.current} close={closeDevice} />}
+      {(focusedDevice === "notebook" || open?.kind === "notebook") && <NotebookSpread ready={open?.kind === "notebook"} data={data} scene={sceneRef.current} close={closeDevice} />}
       {open && open.kind !== "notebook" && (
         <DeviceShell scene={sceneRef.current} kind={open.kind} origin={open.origin} onClosed={closeDevice} label={LABELS[open.kind]}>
           {open.kind === "laptop" && <LaptopWindow data={data} runningApps={runningApps} setRunningApps={setRunningApps} />}

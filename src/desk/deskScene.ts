@@ -26,6 +26,7 @@ export type DeskSceneOptions = {
 
 export type DeskScene = {
   showTurnedNotebookPage(visible: boolean): void;
+  notebookCoveredFraction(): number;
   screenTransform(hotspot: DeskHotspot, width: number, height: number): string | null;
   screenRect(hotspot: DeskHotspot, part?: THREE.Object3D): DOMRect | null;
   /** 书架上第 index 本书在屏幕上的位置。 */
@@ -755,17 +756,21 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     ctx.fillStyle = gutter;
     ctx.fillRect(0, 0, 36, h);
   }));
-  const pageFace = std({ map: pageTexture(false), roughness: 0.96 });
+  const paperGrain = track(textureLoader.load("/desk/textures/notebook-paper-normal.png"));
+  const coverGrain = track(textureLoader.load("/desk/textures/notebook-cover-normal.png"));
+  const paperSurface = { normalMap: paperGrain, normalScale: new THREE.Vector2(0.32, 0.32), roughness: 0.96 };
+  const coverSurface = { normalMap: coverGrain, normalScale: new THREE.Vector2(0.48, 0.48), roughness: 0.88 };
+  const pageFace = std({ map: pageTexture(false), ...paperSurface });
   const pageEdge = std({ color: 0xf4edde, roughness: 0.94 });
   const pageMaterials = [pageEdge, pageEdge, pageFace, pageFace, pageEdge, pageEdge];
   const paper = mesh(rbox(0.146, 0.012, 0.206, 0.002), pageMaterials);
   paper.position.set(0.002, 0.0075, 0);
   notebook.add(paper);
-  const leather = std({ color: 0xd9d4c8, roughness: 0.85 });
+  const leather = std({ color: 0xd9d4c8, ...coverSurface });
   const bottomCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), leather);
   bottomCover.position.y = 0.0015;
   notebook.add(bottomCover);
-  const topCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), [leather, leather, std({ map: coverTex, roughness: 0.85 }), leather, leather, leather]);
+  const topCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), [leather, leather, std({ map: coverTex, ...coverSurface }), leather, leather, leather]);
   const coverHinge = new THREE.Group();
   coverHinge.position.set(-0.073, 0.0165, 0);
   topCover.position.x = 0.073;
@@ -773,7 +778,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   notebook.add(coverHinge);
   const leafHinge = new THREE.Group();
   leafHinge.position.set(-0.073, 0.014, 0);
-  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), [pageEdge, pageEdge, pageFace, std({ map: pageTexture(true), roughness: 0.96 }), pageEdge, pageEdge]);
+  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), [pageEdge, pageEdge, pageFace, std({ map: pageTexture(true), ...paperSurface }), pageEdge, pageEdge]);
   leaf.visible = false;
   leaf.position.x = 0.075;
   leafHinge.add(leaf);
@@ -1585,6 +1590,18 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const corner = new THREE.Vector3();
   return {
     showTurnedNotebookPage(visible) { leaf.visible = visible; },
+    notebookCoveredFraction() {
+      if (bookOpening === 0 || bookOpening === 1) return 1 - bookOpening;
+      // Project the moving outer edge of the cover onto the stationary writing surface.
+      const eye = notebook.worldToLocal(camera.getWorldPosition(corner));
+      const angle = coverHinge.rotation.z;
+      const edgeRadius = topCover.position.x + 0.075;
+      const edgeX = coverHinge.position.x + Math.cos(angle) * edgeRadius;
+      const edgeY = coverHinge.position.y + Math.sin(angle) * edgeRadius;
+      const pageY = paper.position.y + 0.006;
+      const projectedX = edgeX + (edgeX - eye.x) * (edgeY - pageY) / (eye.y - edgeY);
+      return THREE.MathUtils.clamp((projectedX - paper.position.x) / 0.146 + 0.5, 0, 1);
+    },
     screenTransform(kind, width, height) {
       const object = measureTargets.get(kind) as THREE.Mesh | undefined;
       if (!object?.geometry) return null;
