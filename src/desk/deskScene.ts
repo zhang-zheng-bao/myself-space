@@ -721,14 +721,28 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const notebook = new THREE.Group();
   notebook.position.set(0.29, DESK_Y, -0.09);
   notebook.rotation.y = -0.16;
-  const paper = mesh(rbox(0.146, 0.012, 0.206, 0.002), std({ color: 0xfaf8f2, roughness: 0.9 }));
+  const pageTexture = track(canvasTexture(720, 1016, (ctx, w, h) => {
+    const random = seeded(24);
+    ctx.fillStyle = "#f7f2e7";
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 44000; i++) {
+      ctx.fillStyle = i % 2 ? "rgba(101,78,51,.07)" : "rgba(255,255,255,.35)";
+      ctx.fillRect(random() * w, random() * h, 1 + random() * 3, 1);
+    }
+    ctx.fillStyle = "rgba(112,103,90,.32)";
+    for (let y = 76; y < h - 40; y += 36) ctx.fillRect(18, y, w - 36, 1.6);
+  }));
+  const pageFace = std({ map: pageTexture, roughness: 0.96 });
+  const pageEdge = std({ color: 0xf4edde, roughness: 0.94 });
+  const pageMaterials = [pageEdge, pageEdge, pageFace, pageFace, pageEdge, pageEdge];
+  const paper = mesh(rbox(0.146, 0.012, 0.206, 0.002), pageMaterials);
   paper.position.set(0.002, 0.0075, 0);
   notebook.add(paper);
   const leather = std({ color: 0xd9d4c8, roughness: 0.85 });
   const bottomCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), leather);
   bottomCover.position.y = 0.0015;
   notebook.add(bottomCover);
-  const topCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), [leather, leather, std({ map: coverTex, roughness: 0.85 }), leather, leather, leather]);
+  const topCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), [leather, leather, std({ map: coverTex, roughness: 0.85 }), pageFace, leather, leather]);
   const coverHinge = new THREE.Group();
   coverHinge.position.set(-0.073, 0.0165, 0);
   topCover.position.x = 0.073;
@@ -736,7 +750,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   notebook.add(coverHinge);
   const leafHinge = new THREE.Group();
   leafHinge.position.set(-0.073, 0.014, 0);
-  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), std({ color: 0xfffcf3, roughness: 0.95 }));
+  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), pageMaterials);
   leaf.position.x = 0.075;
   leafHinge.add(leaf);
   notebook.add(leafHinge);
