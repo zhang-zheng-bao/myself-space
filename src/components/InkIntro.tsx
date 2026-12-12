@@ -96,7 +96,7 @@ export default function InkIntro({ data, works, onSelectWork, onAllWorks, zhText
       </section>
 
       <section className="ink-career">
-        <Heading cn="人生旅途" en="LIFE JOURNEY" />
+        <Heading cn="大学四年" en="FOUR YEARS IN COLLEGE" />
         <div ref={timelineRef} className="ink-timeline" onWheel={pauseTimeline} onTouchStart={pauseTimeline} onKeyDown={pauseTimeline} tabIndex={0} aria-label="人生经历时间线，可滚动查看全部经历">
           <ol>
             {data.experiences.map((exp, index) => {
