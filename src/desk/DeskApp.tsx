@@ -1,4 +1,5 @@
 import ShelfBookReader from "./ShelfBookReader";
+import { ChevronDown, Heart, Info, MessageSquareText, Repeat, Repeat1, Share, VolumeX, Moon, Sun } from "lucide-react";
 import { enableCallSounds } from "../voice/callSounds";
 import ThemePicker from "../components/ThemePicker";
 import { dismissBootLoader } from "../themeTransition";
@@ -13,6 +14,7 @@ import { getVisitorKey } from "../tracking";
 import { createDeskScene, notebookPaperColor, type DeskHotspot, type DeskScene } from "./deskScene";
 import { appIconUrl, homeApps, homeSize, homeScreenUrl, wallpaperUrl, type HomeDevice } from "./deviceAppearance";
 import "./desk.css";
+import "./phoneMusic.css";
 import wechatOwnerAvatar from "./assets/wechat-owner-avatar.jpg";
 import { toolUrl } from "../toolNavigation";
 import { universityBooks, readUniversityBooks } from "./universityBooks";
@@ -33,7 +35,7 @@ const LABELS: Record<DeskHotspot, string> = {
   lamp: "台灯 · 查看触摸开关",
   mug: "咖啡",
   speaker: "小音箱 · 听歌",
-  socket: "插线板 · 总电源",
+  socket: "插线板 · 独立开关",
   keyboard: "键盘 · 俯视查看",
   mouse: "鼠标 · 俯视查看",
   plant: "绿植",
@@ -929,9 +931,7 @@ function PhoneScreen({ data, music }: { data: PortfolioData; music: MusicControl
       {!nav.app && <DeviceHome device="phone" onOpen={(id,event)=>nav.open(id as PhoneApp,event)} />}
       {nav.app === "wechat" && <WeChat data={data} onBack={nav.home} origin={nav.origin} />}
       {nav.app === "music" && (
-        <AppView title="音乐" origin={nav.origin} onBack={nav.home} tone="dark">
-          <MusicPanel music={music} />
-        </AppView>
+        <PhoneMusic music={music} origin={nav.origin} onBack={nav.home} />
       )}
       <button type="button" className="desk-homebar" aria-label="回到主屏" onClick={() => nav.home()} />
     </div>
@@ -1195,9 +1195,7 @@ function useMusic(tracks: NonNullable<PortfolioData["musicTracks"]>): MusicContr
   };
 }
 
-function MusicPanel({ music }: { music: MusicControls }) {
-  const track = music.tracks[music.index];
-  const [listOpen, setListOpen] = useState(false);
+function usePlaybackProgress(music: MusicControls) {
   const [elapsed, setElapsed] = useState(0);
   const [duration, setDuration] = useState(0);
   useEffect(() => {
@@ -1214,6 +1212,97 @@ function MusicPanel({ music }: { music: MusicControls }) {
   }, [music.audio]);
   const timestamp = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
   const skip = (step: number) => music.play((music.index + step + music.tracks.length) % music.tracks.length);
+  return { elapsed, duration, timestamp, skip };
+}
+
+function PhoneMusic({ music, origin, onBack }: { music: MusicControls; origin: string; onBack(): void }) {
+  const { elapsed, duration, timestamp, skip } = usePlaybackProgress(music);
+  const { tracks, index, playing, audio } = music;
+  const track = tracks[index];
+  const [sheet, setSheet] = useState<"歌单" | "歌词" | "歌曲信息" | "分享" | "播放速度" | null>(null);
+  const [loop, setLoop] = useState(!!audio.current?.loop);
+  const [muted, setMuted] = useState(!!audio.current?.muted);
+  const [dim, setDim] = useState(false);
+  const [likes, setLikes] = useState<string[]>(() => {
+    try {
+      const ids = JSON.parse(localStorage.getItem("desk.music.likes") || "[]");
+      return Array.isArray(ids) ? ids : [];
+    } catch { return []; }
+  });
+  const liked = track && likes.includes(track.id);
+  function like() {
+    const next = liked ? likes.filter(id => id !== track.id) : [...likes, track.id];
+    setLikes(next);
+    try { localStorage.setItem("desk.music.likes", JSON.stringify(next)); } catch { /* session only */ }
+  }
+  const description = track && [track.title, track.artist].filter(Boolean).join(" — ");
+  async function share() {
+    if (navigator.share) {
+      try { await navigator.share({ text: description, url: location.href }); return; }
+      catch (error) { if (error instanceof Error && error.name === "AbortError") return; }
+    }
+    setSheet("分享");
+  }
+  return <section className="desk-app desk-app--dark phone-music" style={{ transformOrigin: origin }} data-playing={playing} data-dim={dim}>
+    <header>
+      <button aria-label="返回主屏" onClick={onBack}><ChevronDown size={30}/></button>
+      <span>正在播放</span>
+      <button aria-label="分享歌曲" disabled={!track} onClick={share}><Share size={22}/></button>
+    </header>
+    {!track ? <Empty>歌单是空的。</Empty> : <>
+      <button className="pm-disc" aria-label="查看歌词" onClick={() => setSheet("歌词")}>
+        <span key={track.id}>{track.coverUrl ? <Img src={track.coverUrl} alt=""/> : "♪"}</span>
+      </button>
+      <svg className="pm-arm" viewBox="0 0 170 130" aria-hidden="true">
+        <circle cx="16" cy="16" r="15" fill="#0002"/>
+        <path d="M16 16 Q55 70 75 84 Q94 92 132 103" stroke="#fff" strokeWidth="7" fill="none"/>
+        <circle cx="16" cy="16" r="9" fill="white"/><circle cx="16" cy="16" r="3" fill="#ddd"/>
+        <g transform="translate(119 100) rotate(15)"><rect y="-5" width="28" height="10" rx="2" fill="white"/><rect x="24" y="-8" width="16" height="16" rx="3" fill="white"/><path d="M26 -4h11M26 4h11" stroke="#aaa"/></g>
+      </svg>
+      <div className="pm-meta">
+        <div><strong>{track.title}</strong><span>{track.artist}</span></div>
+        <button aria-label="收藏" aria-pressed={liked} onClick={like}><Heart size={27} fill={liked ? "currentColor" : "none"}/></button>
+        <button aria-label="歌词" onClick={() => setSheet("歌词")}><MessageSquareText size={25}/></button>
+      </div>
+      <div className="pm-time">
+        <input type="range" aria-label="播放进度" min={0} max={duration || 1} step={0.1} value={Math.min(elapsed, duration)} disabled={!duration}
+          style={{ "--played": (duration ? elapsed / duration * 100 : 0) + "%" } as CSSProperties}
+          onChange={e => { if (audio.current && duration) audio.current.currentTime = e.currentTarget.valueAsNumber; }}/>
+        <span>{timestamp(elapsed)}</span><span>{timestamp(duration)}</span>
+      </div>
+      <div className="pm-controls">
+        <button aria-label="单曲循环" aria-pressed={loop} onClick={() => { if (audio.current) setLoop(audio.current.loop = !loop); }}>{loop ? <Repeat1/> : <Repeat/>}</button>
+        <button aria-label="上一首" disabled={tracks.length < 2} onClick={() => skip(-1)}><SkipBack fill="currentColor"/></button>
+        <button aria-label={playing ? "暂停" : "播放"} onClick={music.toggle}>{playing ? <Pause size={40} fill="currentColor"/> : <Play size={40} fill="currentColor"/>}</button>
+        <button aria-label="下一首" disabled={tracks.length < 2} onClick={() => skip(1)}><SkipForward fill="currentColor"/></button>
+        <button aria-label="歌单" onClick={() => setSheet("歌单")}><ListMusic/></button>
+      </div>
+      <footer>
+        <button aria-label="静音" aria-pressed={muted} onClick={() => { if (audio.current) setMuted(audio.current.muted = !muted); }}>{muted ? <VolumeX/> : <Volume2/>}</button>
+        <button aria-label="暗色模式" aria-pressed={dim} onClick={() => setDim(!dim)}>{dim ? <Sun/> : <Moon/>}</button>
+        <button aria-label="歌曲信息" onClick={() => setSheet("歌曲信息")}><Info/></button>
+        <button aria-label="播放速度" onClick={() => setSheet("播放速度")}><Ellipsis/></button>
+      </footer>
+      {sheet && <div className="pm-overlay" onClick={() => setSheet(null)}>
+        <div role="dialog" aria-label={sheet} onClick={e => e.stopPropagation()}>
+          <header>{sheet}<button aria-label="关闭" onClick={() => setSheet(null)}><X/></button></header>
+          {sheet === "歌单" ? tracks.map((item, i) => <button key={item.id} aria-current={index === i} onClick={() => { music.play(i); setSheet(null); }}>{item.title} · {item.artist}</button>)
+            : sheet === "播放速度" ? [0.75, 1, 1.25, 1.5, 2].map(rate => <button key={rate} aria-current={audio.current?.playbackRate === rate} onClick={() => {
+              if (audio.current) audio.current.defaultPlaybackRate = audio.current.playbackRate = rate;
+              setSheet(null);
+            }}>{rate}×</button>)
+            : sheet === "分享" ? <textarea readOnly onFocus={e => e.target.select()} value={description + "\n" + location.href}/>
+            : <p>{sheet === "歌词" ? track.lyrics?.trim() || "暂无歌词" : description}</p>}
+        </div>
+      </div>}
+    </>}
+  </section>;
+}
+
+function MusicPanel({ music }: { music: MusicControls }) {
+  const track = music.tracks[music.index];
+  const [listOpen, setListOpen] = useState(false);
+  const { elapsed, duration, timestamp, skip } = usePlaybackProgress(music);
   if (!music.tracks.length) return <Empty>歌单是空的。</Empty>;
   return (
     <div className="desk-music">
@@ -1260,8 +1349,8 @@ function SpeakerPanel({ music }: { music: MusicControls }) {
 export default function DeskApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<DeskScene | null>(null);
-  const focusedDeviceRef = useRef<Device | "scissors" | "lamp" | "poster" | "keyboard" | "mouse" | null>(null);
-  const [focusedDevice, setFocusedDevice] = useState<Device | "scissors" | "lamp" | "poster" | "keyboard" | "mouse" | null>(null);
+  const focusedDeviceRef = useRef<Device | "scissors" | "lamp" | "poster" | "keyboard" | "mouse" | "socket" | null>(null);
+  const [focusedDevice, setFocusedDevice] = useState<Device | "scissors" | "lamp" | "poster" | "keyboard" | "mouse" | "socket" | null>(null);
   const deviceOpenTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(deviceOpenTimer.current), []);
   const [data, setData] = useState<PortfolioData>(emptyData);
@@ -1284,16 +1373,16 @@ export default function DeskApp() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [shelfFocused, focusedDevice, selectedBook, open, closeShelf]);
-  const [context,setContext]=useState<{id:string;plugKind?:'lamp'|'speaker'|'laptop';x:number;y:number}|null>(null);
+  const [context,setContext]=useState<{id:string;plugKind?:'lamp'|'laptop';x:number;y:number}|null>(null);
   useEffect(()=>{if(!context)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setContext(null);};window.addEventListener('keydown',close);return ()=>window.removeEventListener('keydown',close);},[context]);
-  const [plugs, setPlugs] = useState({ lamp: true, speaker: true, laptop: true });
-  const [powerOn, setPowerOn] = useState(true);
+  const [plugs, setPlugs] = useState({ lamp: true, laptop: true });
+  const [laptopPowered, setLaptopPowered] = useState(true);
   const [toast, setToast] = useState("");
   const [runningApps, setRunningApps] = useState<LaptopTab[]>([]);
   useEffect(() => { sceneRef.current?.setRunningApps(runningApps); }, [runningApps, ready]);
   const music = useMusic(data.musicTracks || []);
-  const stateRef = useRef({ powerOn, data });
-  stateRef.current = { powerOn, data };
+  const stateRef = useRef({ laptopPowered, data });
+  stateRef.current = { laptopPowered, data };
 
   const showToast = useCallback((text: string) => setToast(text), []);
   useEffect(() => {
@@ -1318,8 +1407,9 @@ export default function DeskApp() {
   }, []);
 
   const select = useCallback((hotspot: DeskHotspot) => {
-    const { data: current, powerOn: power } = stateRef.current;
+    const { data: current, laptopPowered: power } = stateRef.current;
     switch (hotspot) {
+      case "socket":
       case "keyboard":
       case "mouse":
       case "poster":
@@ -1354,9 +1444,6 @@ export default function DeskApp() {
         setShelfFocused(false);
         sceneRef.current?.focus("lamp");
         return;
-      case "socket":
-        setPowerOn(on => !on);
-        return;
       case "mug":
         showToast(current.profile.quote || "先喝口咖啡，慢慢看。");
         return;
@@ -1364,8 +1451,7 @@ export default function DeskApp() {
         showToast("看累了就看看绿植，让眼睛歇一会儿。");
         return;
       case "laptop":
-      case "speaker":
-        if (!power) { showToast("插线板关着，先点一下插线板开电。"); return; }
+        if (!power) { showToast("请检查笔记本的插头和插排右起第二个开关。"); return; }
         openDevice(hotspot);
         return;
       default:
@@ -1424,6 +1510,7 @@ export default function DeskApp() {
         canvas,
         onHover: () => {},
         onSelect: kind => select(kind),
+        onLaptopPower: setLaptopPowered,
         onReady: () => {
           setReady(true);
           dismissBootLoader();
@@ -1441,15 +1528,8 @@ export default function DeskApp() {
   useEffect(() => { sceneRef.current?.setIdentity(data.profile.name, data.profile.tagline, data.profile.avatar); }, [data, ready]);
   useEffect(() => { sceneRef.current?.setLamp(lampOn); }, [lampOn, ready]);
   useEffect(() => {
-    for (const kind of ["lamp", "speaker", "laptop"] as const) sceneRef.current?.setPlugConnected(kind, plugs[kind]);
+    for (const kind of ["lamp", "laptop"] as const) sceneRef.current?.setPlugConnected(kind, plugs[kind]);
   }, [plugs, ready]);
-  useEffect(() => {
-    if (!plugs.speaker && music.playing) music.toggle();
-  }, [plugs.speaker, music.playing]);
-  useEffect(() => {
-    sceneRef.current?.setPower(powerOn);
-    if (!powerOn && music.playing) music.toggle();
-  }, [powerOn, ready]);
   useEffect(() => { sceneRef.current?.setMusic(music.playing); }, [music.playing, ready]);
   useEffect(() => { document.title = data.profile.name ? `${data.profile.name}的书桌` : "我的书桌"; }, [data.profile.name]);
 

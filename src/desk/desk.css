@@ -513,7 +513,11 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 .desk-owner-call .assistant-video-call { flex: 1; min-height: 0; overflow: hidden; padding: 0; gap: 0; background: #101010; }
 .desk-owner-call .assistant-video-call > :not(.assistant-video-call__stage) { display: none; }
 .desk-owner-call .assistant-video-call__stage { margin: 0; width: 100%; border-radius: 0; background: #101010; }
-.desk-owner-call .assistant-video-call__state { padding-bottom: 90px; }
+.desk-owner-call .assistant-video-call__state { justify-content: flex-start; padding-top: 22%; gap: 10px; color: #fff; background: linear-gradient(#202020, #090909 78%); }
+.desk-owner-call .assistant-video-call__state img { width: 88px; height: 88px; border: none; border-radius: 13px; margin-bottom: 10px; }
+.desk-owner-call .assistant-video-call__state strong { font-size: 23px; font-weight: 500; }
+.desk-owner-call .assistant-video-call__state small { font-size: 15px; color: #ffffffa6; }
+.desk-owner-call .assistant-video-call__hangup { bottom: 9%; width: 66px; height: 66px; background: #fa5151; }
 @media (max-width: 600px) { .desk-desktop__menu { gap: 10px; } .desk-desktop__menu > span { display: none; } .desk-desktop .desk-mac { left: 8px; right: 8px; } }
 /* One shared home image drives both the live UI and the Three.js screen. */
 .desk-shared-home { position: absolute; inset: 0; background-size: 100% 100%; background-position: center; }

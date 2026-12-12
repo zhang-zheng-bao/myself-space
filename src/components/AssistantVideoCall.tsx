@@ -3,7 +3,7 @@ import "./assistant-video-call.css";
 import { useEffect, useRef, useState } from 'react';
 import { getVisitorKey } from '../tracking';
 import { recordCall } from '../voice/call-recording';
-import { Mic, MicOff, PhoneOff } from 'lucide-react';
+import { Mic, MicOff, Phone } from 'lucide-react';
 import { VOICE_CAPTURE_VERSION } from '../voice/protocol';
 import { watchAudioUpload } from './avatar-audio-health';
 
@@ -676,8 +676,8 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         style={{ visibility: hasPicture ? 'visible' : 'hidden' }} />
       {!hasPicture && <div role="status" className="assistant-video-call__state">
         {identityAvatar && <img src={identityAvatar} alt="" />}
-        <strong>{dialing || phase === 'idle' ? identityName : '正在连接画面…'}</strong>
-        {dialing && <small>等待对方接听…</small>}
+        <strong>{deviceCall || dialing || phase === 'idle' ? identityName : '正在连接画面…'}</strong>
+        {(dialing || (deviceCall && cleanView)) && <small>等待对方接听…</small>}
         {phase === 'idle' && !dialing && <small>{message || {
           checking: '',
           ready: '通话已结束。',
@@ -688,7 +688,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         {!deviceCall && phase === 'connecting' && <small>本次通话将保存全程画面、双方声音和对话文字。</small>}
       </div>}
       {phase === 'connected' && previewCamera && <video className="assistant-video-call__self" ref={selfView} autoPlay playsInline muted aria-label="本机摄像头预览" />}
-      {deviceCall && !cleanView && <button className="assistant-video-call__hangup" aria-label={dialing ? "挂断" : "返回聊天"} onClick={hangUp}><PhoneOff size={26} /></button>}
+      {deviceCall && !cleanView && <button className="assistant-video-call__hangup" aria-label={dialing ? "挂断" : "返回聊天"} onClick={hangUp}><Phone size={28} fill="currentColor" style={{ transform: 'rotate(135deg)' }} /></button>}
       {cleanView && <>
         <button className="assistant-video-call__surface" aria-label="通话菜单" aria-expanded={showPanel} onClick={() => setShowPanel(value => !value)} />
         {(showPanel || blockedAudioUser) && <div className="assistant-video-call__sheet" role="group" aria-label="通话操作">
@@ -701,7 +701,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
           }}>播放数字人声音</button>}
           {message && <p role="status">{message}</p>}
         </div>}
-        <button className="assistant-video-call__hangup" aria-label="挂断" onClick={hangUp}><PhoneOff size={26} /></button>
+        <button className="assistant-video-call__hangup" aria-label="挂断" onClick={hangUp}><Phone size={28} fill="currentColor" style={{ transform: 'rotate(135deg)' }} /></button>
       </>}
     </section>
       {phase !== 'idle' && captions.length > 0 && <div ref={captionBox} className="assistant-video-call__captions" aria-live="polite">

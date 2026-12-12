@@ -21,8 +21,6 @@ export function lampTouch(ray: THREE.Ray, lamp: THREE.Group) {
 // contributes separately, so the scale stays legible even without power.
 export function lampPanel(base: THREE.MeshStandardMaterial, transform: THREE.Matrix4) {
   const material = base.clone();
-  // Cool white plastic under the desk's warm ambient light.
-  material.color.multiply(new THREE.Color(.25, .34, .42));
   const lights = { value: 0 };
   material.onBeforeCompile = shader => {
     shader.uniforms.panelLights = lights;
@@ -41,13 +39,6 @@ export function lampPanel(base: THREE.MeshStandardMaterial, transform: THREE.Mat
         vec2 d = b - a;
         return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.));
       }
-      // Irradiance from a point emitter under the diffuser (mm): I cos(theta) / r².
-      // Keep the ten internal sources local to the shell, away from the room's light list.
-      float led(vec2 offset, float depth, float intensity) {
-        float r2 = dot(offset, offset) + depth * depth;
-        float aperture = 1. - smoothstep(.55, 2.1, dot(offset, offset) / (depth * depth));
-        return intensity * depth * inversesqrt(r2) / r2 * mix(.08, 1., aperture);
-      }
     ` + shader.fragmentShader.replace("#include <color_fragment>", `
       #include <color_fragment>
       vec2 p = panelPosition.xz - vec2(0., ${panelZ}.);
@@ -57,30 +48,31 @@ export function lampPanel(base: THREE.MeshStandardMaterial, transform: THREE.Mat
         vec2 m = p + vec2(28., 0.);
         float line = min(abs(length(power)-6.55), abs(length(m)-6.55));
         float arc = max(abs(length(power)-3.65), min(.95-abs(power.x), -power.y));
-        line = min(line, min(arc, strokeDistance(power, vec2(0.,-4.8), vec2(0.,-1.))));
+        float icon = min(arc, strokeDistance(power, vec2(0.,-4.8), vec2(0.,-1.)));
         m.x = abs(m.x);
-        line = min(line, strokeDistance(m, vec2(2.55,3.), vec2(2.55,-3.)));
-        line = min(line, strokeDistance(m, vec2(2.55,-3.), vec2(0.,2.85)));
+        icon = min(icon, strokeDistance(m, vec2(2.55,3.), vec2(2.55,-3.)));
+        icon = min(icon, strokeDistance(m, vec2(2.55,-3.), vec2(0.,2.85)));
 
         vec2 scalePos = p - vec2(26.,0.);
         line = min(line, abs(length(vec2(max(abs(scalePos.x)-27.5,0.),p.y))-4.5));
-        float x = scalePos.x + 29.;
-        float top = 1.3 - .075 * x;
-        float ticks = abs(mod(x + 58./24.,58./12.) - 58./24.);
-        float grid = min(ticks, min(abs(p.y-top), abs(p.y-3.)));
-        line = min(line, max(grid, max(abs(scalePos.x)-29., max(top-p.y,p.y-3.))));
-        float ink = 1. - smoothstep(.38-aa, .38+aa, line);
-        float glow = 0.;
-        if (panelLights > 0.) {
-          glow = led(power, 3.6, 13.) + led(m, 3.4, 11.6);
-          for (int i=0; i<8; i++) {
-            if (float(i) < panelLights)
-              glow += led(scalePos - vec2((float(i)-3.5)*7.5,0.), 2.7, 7.3);
-          }
-        }
-        diffuseColor.rgb *= mix(vec3(1.), vec3(.22,.24,.26), ink);
-        glow *= 1. - smoothstep(10., 17., abs(p.y));
-        totalEmissiveRadiance += vec3(2.6,.015,.16)*glow*(1.-.92*ink);
+        // Each aperture follows the printed ramp and its 7.5 mm touch zone.
+        float x = scalePos.x + 30.;
+        float top = 1.1 - .068 * x;
+        float edge = max(top - p.y, p.y - 3.);
+        float cell = abs(mod(x, 7.5) - 3.75) - 3.75;
+        float ramp = max(edge, abs(scalePos.x) - 30.);
+        float grid = max(ramp, min(abs(ramp), -cell));
+        line = min(line, grid);
+        float ink = 1. - smoothstep(.29-aa, .29+aa, line);
+        float symbol = 1. - smoothstep(.44-aa, .44+aa, icon);
+        float aperture = max(max(ramp, cell), x - 7.5 * panelLights);
+        float fill = 1. - smoothstep(-.48-aa, -.48+aa, aperture);
+        float onMask = step(.5, panelLights);
+        float light = onMask * max(symbol, fill);
+        float spill = onMask * exp(-1.6 * max(0., min(icon, aperture)));
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.22,.24,.26), max(ink, symbol));
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.55,.035,.025), max(light, .32*spill));
+        totalEmissiveRadiance += vec3(1.,.006,.003) * (.82*light + .14*spill) * (1.-ink);
       }
     `);
   };

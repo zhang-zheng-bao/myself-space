@@ -1,4 +1,5 @@
 let audio: AudioContext | undefined;
+let dialingTone: Promise<AudioBuffer> | undefined;
 
 // Unlock playback during the click, before the asynchronous availability check.
 export function enableCallSounds() {
@@ -29,10 +30,36 @@ function playNotes(notes: readonly number[], spacing: number, duration: number) 
 }
 
 export function ringWhileWaiting() {
-  const ring = () => playNotes([440, 554], 0.21, 0.32);
-  let stop = ring();
-  const timer = window.setInterval(() => { stop = ring(); }, 2400);
-  return () => { window.clearInterval(timer); stop(); };
+  const context = audio;
+  if (!context) return () => {};
+  let cancelled = false;
+  let stop: () => void = () => {};
+  // Tencent TUICallKit, Flutter/assets/audios (public/licenses/TUICallKit.txt).
+  dialingTone ??= fetch('/desk/phone_dialing.mp3')
+    .then(response => {
+      if (!response.ok) throw new Error('Dial tone unavailable');
+      return response.arrayBuffer();
+    })
+    .then(bytes => context.decodeAudioData(bytes));
+  void dialingTone.then(buffer => {
+    if (cancelled) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const volume = context.createGain();
+    volume.gain.value = 0.42;
+    source.connect(volume).connect(context.destination);
+    source.start();
+    stop = () => { source.stop(); source.disconnect(); volume.disconnect(); };
+  }).catch(() => {
+    dialingTone = undefined;
+    if (cancelled) return;
+    const ring = () => playNotes([440, 554], 0.21, 0.32);
+    let endNotes = ring();
+    const timer = window.setInterval(() => { endNotes = ring(); }, 2400);
+    stop = () => { window.clearInterval(timer); endNotes(); };
+  });
+  return () => { if (!cancelled) { cancelled = true; stop(); } };
 }
 
 export function playCallEnded() {
