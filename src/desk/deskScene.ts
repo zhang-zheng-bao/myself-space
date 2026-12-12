@@ -345,8 +345,19 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
 
   // Blender 木质相框；照片单独显示，保留清晰度和聚焦平面。
   const poster = new THREE.Group();
-  poster.position.set(0.53, DESK_Y + 0.2125 * Math.cos(0.11) + 0.011 * Math.sin(0.11), -0.45);
-  poster.rotation.x = -0.11;
+  const posterHeight = 0.21; // Same long edge as the closed notebook.
+  const posterScale = posterHeight / 0.425;
+  const posterWidth = 0.32875 * posterScale;
+  const halfDepth = 0.011 * posterScale;
+  const lean = THREE.MathUtils.degToRad(20);
+  poster.scale.setScalar(posterScale);
+  poster.rotation.x = -lean;
+  // The bottom rear corner rests on the desk and the top rear corner meets the wall.
+  poster.position.set(
+    0.53,
+    DESK_Y + posterHeight / 2 * Math.cos(lean) + halfDepth * Math.sin(lean),
+    backWall.position.z + posterHeight / 2 * Math.sin(lean) + halfDepth * Math.cos(lean),
+  );
   const posterArt = new THREE.Mesh(track(new THREE.PlaneGeometry(0.28875, 0.385)), std({ color: 0xbfb3a4, roughness: 0.94 }));
   lateTexture("/desk/admission-notice.webp", texture => {
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -1101,6 +1112,10 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       for (const [id, object] of layoutObjects) {
         const item = saved.objects[id];
         if (!item || !Array.isArray(item.position) || item.position.length !== 2 || !item.position.every(Number.isFinite) || !Array.isArray(item.quaternion) || item.quaternion.length !== 4 || !item.quaternion.every(Number.isFinite)) continue;
+        // Saved layouts include untouched objects too. Upgrade the old default frame pose.
+        if (id === "poster" && item.position[0] === 0.53 && item.position[1] === -0.45 &&
+            Math.abs(item.quaternion[0] - Math.sin(-0.055)) < 1e-6 &&
+            item.quaternion[1] === 0 && item.quaternion[2] === 0) continue;
         object.position.x = item.position[0];
         object.position.z = item.position[1];
         object.quaternion.fromArray(item.quaternion).normalize();
@@ -1376,9 +1391,9 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     pan = damp(pan, portrait() ? panTarget : 0, 6, dt);
     // Move inside the foreground objects for the frame close-up. Widen the
     // lens to retain the entire wooden frame at this short viewing distance.
-    const posterDistance = 0.24;
+    const posterDistance = 0.24 * posterScale;
     const targetFov = focused === "poster"
-      ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.425, 0.32875 / camera.aspect) * 1.14 / (2 * posterDistance)))
+      ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(posterHeight, posterWidth / camera.aspect) * 1.14 / (2 * posterDistance)))
       : 41;
     camera.fov = damp(camera.fov, targetFov, 4.2, dt);
     camera.updateProjectionMatrix();
@@ -1427,7 +1442,6 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
           const geometry = (object as THREE.Mesh).geometry;
           geometry.computeBoundingBox();
           const size = geometry.boundingBox!.getSize(new THREE.Vector3());
-          if (focused === "poster") size.set(0.32875, 0.425, 0.022);
           const distance = focused === "poster" ? posterDistance : Math.max(size.y, size.x / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.14;
           const normal = new THREE.Vector3(0, 0, 1).transformDirection(object.matrixWorld);
           wantPos.copy(wantTarget).addScaledVector(normal, distance);
