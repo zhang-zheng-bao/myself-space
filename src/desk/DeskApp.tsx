@@ -979,14 +979,23 @@ function UniversitySpread({ index, data }: { index: number; data: PortfolioData 
 }
 
 function PoemText({ poem }: { poem?: Poem }) {
-  return <>
+  return <div className="poetry-ruled">
     <h2>{poem ? poem.title || "无题" : "这一本还没写下诗句"}</h2>
+    {!poem && <p className="poetry-lines">{`但我一直带着它，
+像带着一个尚未开始的答案。
+也许在某个安静的下午，
+一阵风、一杯热茶，
+或是窗外忽然落下的雨，
+就会让第一行字悄悄出现。
+在那之前，
+它就这样，安静地等着，
+等我，也等一首还没到来的诗。`}</p>}
     {poem && <>
       <p className="poetry-lines">{poem.text}</p>
       {poem.imageUrl && <Img className="poetry-image" src={poem.imageUrl} alt="" />}
       {poem.note && <p className="poetry-note">{poem.note}</p>}
     </>}
-  </>;
+  </div>;
 }
 
 function NotebookSpread({ data, scene, close }: { data: PortfolioData; scene: DeskScene | null; close(): void }) {
@@ -1027,7 +1036,11 @@ function NotebookSpread({ data, scene, close }: { data: PortfolioData; scene: De
     setSelected((index + step + poems.length) % poems.length);
   };
   const visibleIndex = turn && !turn.forward ? turn.previous : index;
-  return <div className={'poetry-desk' + (scene ? '' : ' poetry-desk--flat')}>
+  useLayoutEffect(() => {
+    scene?.showTurnedNotebookPage(visibleIndex > 0);
+    return () => scene?.showTurnedNotebookPage(false);
+  }, [scene, visibleIndex]);
+  return <div data-turned={visibleIndex > 0} className={'poetry-desk' + (scene ? '' : ' poetry-desk--flat')}>
     <div ref={sheet} className="poetry-sheet" role="region" aria-label="诗与随笔">
       <article key={visibleIndex} ref={reading} className="poetry-reading" tabIndex={0}><PoemText poem={poems[visibleIndex]} /></article>
       {turn && <div className={'poetry-leaf ' + (turn.forward ? 'turn-forward' : 'turn-back')} aria-hidden="true"

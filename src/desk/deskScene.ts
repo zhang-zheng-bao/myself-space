@@ -25,6 +25,7 @@ export type DeskSceneOptions = {
 };
 
 export type DeskScene = {
+  showTurnedNotebookPage(visible: boolean): void;
   screenTransform(hotspot: DeskHotspot, width: number, height: number): string | null;
   screenRect(hotspot: DeskHotspot, part?: THREE.Object3D): DOMRect | null;
   /** 书架上第 index 本书在屏幕上的位置。 */
@@ -345,12 +346,14 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
 
   // Blender 木质相框；照片单独显示，保留清晰度和聚焦平面。
   const poster = new THREE.Group();
-  const posterHeight = 0.21; // Same long edge as the closed notebook.
+  // Match the MacBook chassis footprint, with its long edge upright.
+  const posterHeight = 0.340;
   const posterScale = posterHeight / 0.425;
-  const posterWidth = 0.32875 * posterScale;
+  const posterWidth = 0.241;
+  const posterWidthScale = posterWidth / 0.32875;
   const halfDepth = 0.011 * posterScale;
   const lean = THREE.MathUtils.degToRad(20);
-  poster.scale.setScalar(posterScale);
+  poster.scale.set(posterWidthScale, posterScale, posterScale);
   poster.rotation.x = -lean;
   // The bottom rear corner rests on the desk and the top rear corner meets the wall.
   poster.position.set(
@@ -361,6 +364,8 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const posterArt = new THREE.Mesh(track(new THREE.PlaneGeometry(0.28875, 0.385)), std({ color: 0xbfb3a4, roughness: 0.94 }));
   lateTexture("/desk/admission-notice.webp", texture => {
     texture.colorSpace = THREE.SRGBColorSpace;
+    texture.repeat.x = posterWidthScale / posterScale;
+    texture.offset.x = (1 - texture.repeat.x) / 2;
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   }, texture => {
     const material = posterArt.material;
@@ -732,7 +737,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const notebook = new THREE.Group();
   notebook.position.set(0.29, DESK_Y, -0.09);
   notebook.rotation.y = -0.16;
-  const pageTexture = track(canvasTexture(720, 1016, (ctx, w, h) => {
+  const pageTexture = (ruled: boolean) => track(canvasTexture(720, 1016, (ctx, w, h) => {
     const random = seeded(24);
     ctx.fillStyle = "#f7f2e7";
     ctx.fillRect(0, 0, w, h);
@@ -741,9 +746,16 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       ctx.fillRect(random() * w, random() * h, 1 + random() * 3, 1);
     }
     ctx.fillStyle = "rgba(112,103,90,.32)";
-    for (let y = 76; y < h - 40; y += 36) ctx.fillRect(18, y, w - 36, 1.6);
+    if (ruled) {
+      for (let y = 76; y < h - 40; y += 38) ctx.fillRect(38, y, w - 66, 1.4);
+    }
+    const gutter = ctx.createLinearGradient(0, 0, 36, 0);
+    gutter.addColorStop(0, "rgba(94,71,44,.23)");
+    gutter.addColorStop(1, "rgba(94,71,44,0)");
+    ctx.fillStyle = gutter;
+    ctx.fillRect(0, 0, 36, h);
   }));
-  const pageFace = std({ map: pageTexture, roughness: 0.96 });
+  const pageFace = std({ map: pageTexture(false), roughness: 0.96 });
   const pageEdge = std({ color: 0xf4edde, roughness: 0.94 });
   const pageMaterials = [pageEdge, pageEdge, pageFace, pageFace, pageEdge, pageEdge];
   const paper = mesh(rbox(0.146, 0.012, 0.206, 0.002), pageMaterials);
@@ -753,7 +765,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const bottomCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), leather);
   bottomCover.position.y = 0.0015;
   notebook.add(bottomCover);
-  const topCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), [leather, leather, std({ map: coverTex, roughness: 0.85 }), pageFace, leather, leather]);
+  const topCover = mesh(rbox(0.15, 0.003, 0.21, 0.003), [leather, leather, std({ map: coverTex, roughness: 0.85 }), leather, leather, leather]);
   const coverHinge = new THREE.Group();
   coverHinge.position.set(-0.073, 0.0165, 0);
   topCover.position.x = 0.073;
@@ -761,15 +773,57 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   notebook.add(coverHinge);
   const leafHinge = new THREE.Group();
   leafHinge.position.set(-0.073, 0.014, 0);
-  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), pageMaterials);
+  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), [pageEdge, pageEdge, pageFace, std({ map: pageTexture(true), roughness: 0.96 }), pageEdge, pageEdge]);
+  leaf.visible = false;
   leaf.position.x = 0.075;
   leafHinge.add(leaf);
   notebook.add(leafHinge);
-  const ringShape = track(new THREE.TorusGeometry(0.009, 0.0011, 8, 28));
-  const ringMetal = std({ color: 0x686762, metalness: 0.65, roughness: 0.38 });
+  const ringShape = track(new THREE.TorusGeometry(0.008, 0.00072, 12, 48));
+  const ringMetal = std({ color: 0x635c51, metalness: 0.58, roughness: 0.27 });
   const rings = new THREE.InstancedMesh(ringShape, ringMetal, 14);
+  const holeMap = track(canvasTexture(64, 64, (ctx) => {
+    const rim = ctx.createRadialGradient(32, 32, 0, 32, 32, 31);
+    rim.addColorStop(0, "#241d16");
+    rim.addColorStop(0.53, "#46392d");
+    rim.addColorStop(0.75, "#948573");
+    rim.addColorStop(1, "rgba(148,133,115,0)");
+    ctx.fillStyle = rim;
+    ctx.fillRect(0, 0, 64, 64);
+  }));
+  const holeMaterial = std({ map: holeMap, transparent: true, depthWrite: false, roughness: 1 });
+  const holeShape = track(new THREE.PlaneGeometry(0.0039, 0.0034));
+  const addBindingDecals = (surface: THREE.Object3D, shape: THREE.PlaneGeometry, material: THREE.Material, x: number, y: number, underside = false) => {
+    const decals = new THREE.InstancedMesh(shape, material, rings.count);
+    for (let i = 0; i < decals.count; i++) {
+      decals.setMatrixAt(i, new THREE.Matrix4().makeRotationX(underside ? Math.PI / 2 : -Math.PI / 2)
+        .setPosition(x, y, (i - 6.5) * 0.0145));
+    }
+    surface.add(decals);
+    disposables.push(decals);
+    return decals;
+  };
+  addBindingDecals(paper, holeShape, holeMaterial, -0.0674, 0.00604);
+  addBindingDecals(topCover, holeShape, holeMaterial, -0.065, -0.00154, true);
+  addBindingDecals(topCover, holeShape, holeMaterial, -0.067, 0.00154);
+  addBindingDecals(leaf, holeShape, holeMaterial, -0.0673, -0.00034, true);
+  const bindingShadowMaterial = (side: "left" | "right") => {
+    const map = track(textureLoader.load(`/desk/textures/binding-shadow-${side}.png`));
+    map.colorSpace = THREE.SRGBColorSpace;
+    if (side === "left") {
+      map.repeat.y = -1;
+      map.offset.y = 1;
+    }
+    return track(new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: 0 }));
+  };
+  const leftShadow = bindingShadowMaterial("left");
+  const rightShadow = bindingShadowMaterial("right");
+  const shadowShape = track(new THREE.PlaneGeometry(0.016, 0.0145));
+  addBindingDecals(paper, shadowShape, rightShadow, -0.065, 0.00602).renderOrder = -1;
+  addBindingDecals(topCover, shadowShape, leftShadow, -0.063, -0.00152, true).renderOrder = -1;
+  addBindingDecals(leaf, shadowShape, leftShadow, -0.065, -0.00032, true).renderOrder = -1;
   for (let i = 0; i < rings.count; i++) {
-    rings.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-0.075, 0.011, (i - 6.5) * 0.0145));
+    rings.setMatrixAt(i, new THREE.Matrix4().makeRotationX(-0.27)
+      .setPosition(-0.073, 0.0114, (i - 6.5) * 0.0145));
   }
   rings.castShadow = true;
   notebook.add(rings);
@@ -1116,6 +1170,10 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
         if (id === "poster" && item.position[0] === 0.53 && item.position[1] === -0.45 &&
             Math.abs(item.quaternion[0] - Math.sin(-0.055)) < 1e-6 &&
             item.quaternion[1] === 0 && item.quaternion[2] === 0) continue;
+        const previousPosterZ = backWall.position.z + 0.105 * Math.sin(lean) + 0.011 * (0.21 / 0.425) * Math.cos(lean);
+        if (id === "poster" && item.position[0] === poster.position.x &&
+            Math.abs(item.position[1] - previousPosterZ) < 1e-6 &&
+            poster.quaternion.angleTo(new THREE.Quaternion().fromArray(item.quaternion)) < 1e-6) continue;
         object.position.x = item.position[0];
         object.position.z = item.position[1];
         object.quaternion.fromArray(item.quaternion).normalize();
@@ -1371,8 +1429,14 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     const time = now / 1000;
     const opening = focused === "notebook";
     bookOpening = reducedMotion ? Number(opening) : THREE.MathUtils.clamp(bookOpening + (opening ? dt : -dt) / 0.95, 0, 1);
-    coverHinge.rotation.z = 3.08 * THREE.MathUtils.smoothstep(bookOpening, 0, 0.78);
-    leafHinge.rotation.z = 3.04 * THREE.MathUtils.smoothstep(bookOpening, 0.24, 1);
+    const coverProgress = THREE.MathUtils.smoothstep(bookOpening, 0, 0.78);
+    const openAngle = Math.PI - 0.04;
+    coverHinge.rotation.z = openAngle * coverProgress;
+    // Lower the inverted cover beneath the leaf before the leaf settles on it.
+    coverHinge.position.y = 0.0165 - 0.006 * THREE.MathUtils.smoothstep(coverProgress, 0.5, 1);
+    leafHinge.rotation.z = openAngle * THREE.MathUtils.smoothstep(bookOpening, 0.24, 1);
+    leftShadow.opacity = THREE.MathUtils.smoothstep(bookOpening, 0.82, 1);
+    rightShadow.opacity = THREE.MathUtils.smoothstep(coverProgress, 0.1, 0.5);
 
     if (needsPick && !focused && !drag) {
       needsPick = false;
@@ -1520,6 +1584,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const box = new THREE.Box3();
   const corner = new THREE.Vector3();
   return {
+    showTurnedNotebookPage(visible) { leaf.visible = visible; },
     screenTransform(kind, width, height) {
       const object = measureTargets.get(kind) as THREE.Mesh | undefined;
       if (!object?.geometry) return null;
