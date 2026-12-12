@@ -3,7 +3,7 @@ import { CirclePlus, Keyboard, Mic, Smile, Video } from 'lucide-react';
 
 export type LocalMessage = { kind: 'text' | 'voice' | 'image'; content: string };
 export default function WeChatComposer({ onMessage, onMore, disabled = false, media = true }: {
- onMessage(message: LocalMessage): void; onMore?(): void; disabled?: boolean; media?: boolean;
+ onMessage(message: LocalMessage): void; onMore?(trigger: HTMLButtonElement): void; disabled?: boolean; media?: boolean;
 }) {
  const [text, setText] = useState('');
  const [emoji, setEmoji] = useState(false);
@@ -13,6 +13,7 @@ export default function WeChatComposer({ onMessage, onMore, disabled = false, me
  const [error, setError] = useState('');
  const input = useRef<HTMLInputElement>(null);
  const file = useRef<HTMLInputElement>(null);
+ function pickImage() { file.current?.click(); }
  const active = useRef(false);
  const mounted = useRef(true);
  const recorder = useRef<MediaRecorder | null>(null);
@@ -63,8 +64,11 @@ export default function WeChatComposer({ onMessage, onMore, disabled = false, me
    <button type="button" aria-label="表情" aria-expanded={emoji} onClick={() => { setMore(false); setEmoji(!emoji); setVoice(false); }}><Smile size={27}/></button>
    {text.trim() && !voice ? <button className="wx-composer__send" type="submit" disabled={disabled}>发送</button> : onMore && <button type="button" aria-label="更多聊天功能" aria-expanded={more} onClick={() => { setMore(!more); setEmoji(false); setVoice(false); }}><CirclePlus size={27}/></button>}
   </form>
-  {more && onMore && <div className="wx-composer__actions"><button type="button" aria-haspopup="dialog" onClick={onMore}><Video size={24} aria-hidden="true" /><span>通话</span></button></div>}
-  {emoji && <div className="wx-composer__emoji" aria-label="表情面板">{Array.from('😀😁😂😊😍🥰😘😎🤔😭😅😴😡🥳👍👏🙏❤️🎉🌹☀️').filter(c => c !== '\ufe0f').map((c, i) => <button type="button" key={i} aria-label={c} onClick={() => { const el = input.current; const a = el?.selectionStart ?? text.length; const b = el?.selectionEnd ?? a; setText(text.slice(0,a) + c + text.slice(b)); requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a+c.length,a+c.length); }); }}>{c}</button>)}{media && <button type="button" className="wx-composer__image" onClick={() => file.current?.click()}>添加表情图片</button>}</div>}
+  {more && onMore && <div className="wx-composer__actions">
+   <button type="button" onClick={pickImage}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="17" rx="1.5"/><path fill="white" d="M3 6h18v10l-4-4-4 3-6-6-4 5z"/></svg>相册</button>
+   <button type="button" aria-haspopup="dialog" onClick={event => onMore(event.currentTarget)}><Video strokeWidth={1} aria-hidden="true"/>视频通话</button>
+  </div>}
+  {emoji && <div className="wx-composer__emoji" aria-label="表情面板">{Array.from('😀😁😂😊😍🥰😘😎🤔😭😅😴😡🥳👍👏🙏❤️🎉🌹☀️').filter(c => c !== '\ufe0f').map((c, i) => <button type="button" key={i} aria-label={c} onClick={() => { const el = input.current; const a = el?.selectionStart ?? text.length; const b = el?.selectionEnd ?? a; setText(text.slice(0,a) + c + text.slice(b)); requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a+c.length,a+c.length); }); }}>{c}</button>)}{media && <button type="button" className="wx-composer__image" onClick={pickImage}>添加表情图片</button>}</div>}
   <input ref={file} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={e => { const f = e.target.files?.[0]; if (f) { if (f.size > 8*1024*1024) setError('图片需小于 8 MB'); else if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) onMessage({kind:'image',content:URL.createObjectURL(f)}); } e.target.value=''; }}/>
  </div>;
 }

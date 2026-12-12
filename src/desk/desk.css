@@ -345,13 +345,14 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 .desk-wx__list { list-style: none; margin: 0; padding: 0; background: #fff; }
 .desk-wx__list--gap { margin-top: 8px; }
 .desk-wx__row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 16px; min-height: 56px; border: 0; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.desk-wx__row.is-pinned { background: #f7f7f7; }
+.desk-wx__row.is-pinned { background: #ededed; }
 .desk-wx__row:active { background: #e5e5e5; }
 .desk-wx__row-main { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 0; border-bottom: .5px solid #e5e5e5; }
 .desk-wx__list li:last-child .desk-wx__row-main { border-bottom: 0; }
 .desk-wx__row-main strong { font-size: 17px; font-weight: 400; color: #191919; }
 .desk-wx__row-main small { font-size: 14px; color: #b2b2b2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.desk-wx__row time { align-self: flex-start; margin-top: 14px; font-size: 12px; color: #b2b2b2; }
+.desk-wx__meta { display: flex; flex-direction: column; align-items: flex-end; height: 43px; font-size: 12px; line-height: 19px; color: #aaa; }
+.desk-wx__meta svg { margin-top: auto; stroke-width: 1.5; }
 .desk-wx__chev { color: #c7c7c7; display: flex; }
 .desk-wx__avatar { flex: none; border-radius: 4px; object-fit: cover; background: #f2d5ab; }
 .desk-wx__avatar--text { display: grid; place-items: center; background: linear-gradient(140deg, #c2502f, #e9905f); color: #fff; font-size: 15px; font-weight: 600; }
@@ -585,16 +586,52 @@ button.desk-wx__setting { cursor: pointer; }
 .desk-wx__input--owner { padding-bottom: 26px; }
 .desk-wx__input--owner > button { border: 0; background: none; padding: 0; color: inherit; display: flex; cursor: pointer; }
 .desk-wx__input--owner .desk-wx__call-entry { flex: 1; background: #fff; border-radius: 5px; height: 40px; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 15px; }
-.wx-composer__actions { padding: 16px 20px 20px; border-top: 1px solid #dedede; background: #f5f5f5; }
-.wx-composer__actions button { display: grid; justify-items: center; gap: 6px; padding: 0; background: transparent; border: 0; color: #333; font: inherit; font-size: 12px; cursor: pointer; }
-.wx-composer__actions svg { box-sizing: content-box; padding: 14px; border-radius: 12px; background: white; }
-.desk-wx__call-sheet button svg { vertical-align: middle; margin-right: 8px; }
-.desk-wx__call-backdrop { position: absolute; inset: 0; z-index: 10; display: flex; align-items: flex-end; background: rgb(0 0 0 / 55%); }
-.desk-wx__call-sheet { width: 100%; overflow: hidden; border-radius: 16px 16px 0 0; background: white; padding-bottom: 10px; }
-.desk-wx__call-sheet button { display: block; width: 100%; min-height: 50px; border: 0; background: white; color: #171717; font: inherit; cursor: pointer; }
-.desk-wx__call-sheet button + button { border-top: 7px solid #f4f4f4; }
+.desk-phone:has(.wx-composer__actions) {
+  container-type: size;
+  --wx-row: clamp(42px, 7.2cqh, 57px);
+  --wx-gap: clamp(15px, 3.6cqh, 32px);
+}
+.wx-composer__actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: start;
+  padding: var(--wx-gap) 4% 0;
+  height: calc(3 * var(--wx-row) + var(--wx-gap) + 98px);
+  border-top: 1px solid #dedede;
+  background: #f5f5f5;
+}
+.wx-composer .wx-composer__actions button {
+  display: grid; justify-items: center; gap: 6px; padding: 0;
+  color: #555; font: inherit; font-size: 12px; line-height: 16px;
+}
+.wx-composer__actions svg {
+  box-sizing: border-box; width: 56px; height: 56px; padding: 15px;
+  border-radius: 13px; background: white; fill: currentColor; color: #222;
+}
+.wx-composer__actions button:active svg { background: #dedede; }
+.desk-wx__call-backdrop {
+  position: absolute; inset: 0; z-index: 10; display: flex; align-items: flex-end;
+  background: rgb(0 0 0 / 60%);
+}
+.desk-wx__call-sheet {
+  width: 100%; overflow: hidden; border-radius: 12px 12px 0 0;
+  background: white; padding-bottom: 20px;
+}
+.desk-wx__call-sheet button {
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  width: 100%; height: var(--wx-row); padding: 0; border: 0;
+  background: white; color: #171717; font: inherit; font-size: 17px; cursor: pointer;
+}
+.desk-wx__call-sheet button + button { border-top: 1px solid #ededed; }
+.desk-wx__call-sheet button:last-child { border-top: 8px solid #f6f6f6; height: calc(var(--wx-row) + 8px); }
 .desk-wx__call-sheet button:active { background: #ededed; }
 .desk-wx__call-sheet button:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .desk-wx__call-backdrop { animation: wx-dim .18s ease-out; }
+  .desk-wx__call-sheet { animation: wx-sheet .23s cubic-bezier(.2,.75,.25,1); }
+}
+@keyframes wx-dim { from { background: transparent; } }
+@keyframes wx-sheet { from { transform: translateY(100%); } }
 .desk-wx__messages { gap: 20px; padding: 18px 12px; }
 .desk-wx__system { color: #999; background: none; }
 .desk-wx__nav { border-bottom: .5px solid #e3e3e3; }
@@ -625,9 +662,14 @@ button.desk-wx__setting { cursor: pointer; }
 .university-book__page footer { padding-top: 18px; text-align: center; font-size: 11px; color: #9c9487; }
 
 /* Conversation list proportions follow the mobile WeChat reference. */
-.desk-wx__row--conversation { min-height: 72px; }
-.desk-wx__row--conversation .desk-wx__row-main strong { font-size: 16px; line-height: 22px; }
-.desk-wx__row--conversation .desk-wx__row-main small { line-height: 20px; min-height: 20px; color: #999; }
+.desk-wx__nav:has(.desk-wx__home-actions) { grid-template-columns: 90px 1fr 90px; height: 48px; }
+.desk-wx__home-actions { display: flex; flex: none; gap: 9px; }
+.desk-wx__row--conversation { position: relative; min-height: 72px; }
+.desk-wx__row--conversation::after { content: ""; position: absolute; inset: auto 0 0 76px; height: 1px; background: #0002; transform: scaleY(.5); }
+.desk-wx__row--conversation .desk-wx__avatar { border-radius: 6px; }
+.desk-wx__row--conversation .desk-wx__row-main { border: 0; }
+.desk-wx__row--conversation .desk-wx__row-main strong { font-size: 17px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk-wx__row--conversation .desk-wx__row-main small { font-size: 13px; line-height: 19px; min-height: 19px; color: #aaa; }
 .desk-wx__search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; color: #191919; }
 .desk-wx__search { padding: 0 12px; margin: 4px 8px 8px; height: 34px; flex-shrink: 0; }
 .desk-wx__search input::placeholder { color: #aaa; }
@@ -640,7 +682,6 @@ button.desk-wx__setting { cursor: pointer; }
 .desk-wx__conversations { background: #fff; }
 .desk-wx__search-area { padding: 2px 0 1px; background: #ededed; }
 .desk-wx__search { height: 32px; font-size: 14px; }
-.desk-wx__row--conversation { min-height: 68px; }
 .desk-wx__row-main { padding: 10px 0; }
 .desk-wx__row-main strong { font-size: 16px; }
 .desk-wx__contacts { position: relative; display: flex; flex: 1; min-height: 0; background: #fff; }
@@ -717,8 +758,8 @@ button.desk-wx__setting { cursor: pointer; }
 .desk-device--tablet { border-width: 6px; }
 .desk-device--phone { border-width: 4px; }
 .desk-wx__tabs { padding: 5px 0 20px; }
-.desk-wx__tabs button { min-height: 42px; gap: 1px; font-size: 10px; line-height: 14px; }
-.desk-wx__tabs svg { width: 22px; height: 22px; }
+.desk-wx__tabs button { min-height: 46px; gap: 1px; font-size: 12px; line-height: 16px; }
+.desk-wx__tabs svg { width: 28px; height: 28px; }
 
 /* 手机竖屏：电脑和平板改成竖屏排版的整页面板，字和按钮保持正常大小。 */
 .desk-stage--sheet { padding: 56px 8px 8px; }

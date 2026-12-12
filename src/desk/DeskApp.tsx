@@ -5,7 +5,7 @@ import ThemePicker from "../components/ThemePicker";
 import { dismissBootLoader } from "../themeTransition";
 import WeChatComposer, { type LocalMessage } from './WeChatComposer';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Settings, Image, Bookmark, Volume2, Maximize, Minimize, Aperture, ArrowLeft, ChevronLeft, ChevronRight, CirclePlus, Compass, Ellipsis, ExternalLink, MessageCircle, Mic, Newspaper, Pause, Play, Search, SkipBack, ListMusic, Presentation, SkipForward, Smile, Tag, User, UserPlus, Users, Video, X } from "lucide-react";
+import { BellOff, Settings, Image, Bookmark, Volume2, Maximize, Minimize, Aperture, ArrowLeft, ChevronLeft, ChevronRight, CirclePlus, Compass, Ellipsis, ExternalLink, MessageCircle, Mic, Newspaper, Pause, Play, Search, SkipBack, ListMusic, Presentation, SkipForward, Smile, Tag, User, UserPlus, Users, Phone, Video, X } from "lucide-react";
 import { isSectionVisible, type Poem, type PortfolioData, type ResumeProfile, type SectionKey, type SlideDeck, type Work } from "../types";
 import { defaultCaseWorks } from "../caseStudies";
 import AssistantVideoCall from "../components/AssistantVideoCall";
@@ -56,7 +56,7 @@ const emptyData: PortfolioData = {
 
 const isVideo = (work: Work) => Boolean(work.videoUrl) && !/\.(mp3|wav|m4a|aac|flac|ogg|opus)(?:$|[?#])/i.test(work.videoUrl || "");
 const paragraphs = (text = "") => text.split(/\n+/).map(line => line.trim()).filter(Boolean);
-const clock = () => new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const clock = (date = new Date()) => date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 /**
  * 和经典版主页用同一套规则：后台隐藏的栏目不出现在书桌上，
@@ -580,7 +580,7 @@ function TabletScreen({ data }: { data: PortfolioData }) {
  * ==================================================================== */
 
 type PhoneApp = "wechat" | "music";
-type ChatMessage = { role: "user" | "assistant"; content: string; error?: boolean };
+type ChatMessage = { sentAt?: number; role: "user" | "assistant"; content: string; error?: boolean };
 
 const CONVERSATION_STORAGE = "myspace_assistant_conversation";
 const SHIBA_AVATAR = "/assistant-shiba.webp";
@@ -618,7 +618,10 @@ function useShibaChat(active: boolean) {
   const send = async (text: string, retried = false): Promise<void> => {
     const query = text.trim().slice(0, 800);
     if (!query || streaming) return;
-    if (!retried) setMessages(current => [...current, { role: "user", content: query }, { role: "assistant", content: "" }]);
+    if (!retried) {
+      const sentAt = Date.now();
+      setMessages(current => [...current, { role: "user", content: query, sentAt }, { role: "assistant", content: "", sentAt }]);
+    }
     setStreaming(true);
     const controller = new AbortController();
     abort.current = controller;
@@ -681,8 +684,8 @@ type WxTab = "chats" | "contacts" | "discover" | "me";
 function WxTabIcon({ tab, active }: { tab: WxTab; active: boolean }) {
   const fill = active ? "currentColor" : "none";
   return <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
-    {tab === "chats" && <><path fill={fill} d="M14 4C7.7 4 3 7.8 3 12.7c0 2.7 1.5 5 4 6.6L6 23l4.5-2.1c1.1.3 2.3.5 3.5.5 6.3 0 11-3.8 11-8.7S20.3 4 14 4Z"/><g stroke="none" fill={active ? "#fff" : "currentColor"}><circle cx="10" cy="12" r="1.25"/><circle cx="18" cy="12" r="1.25"/></g></>}
-    {tab === "contacts" && <><rect x="5" y="3.5" width="19" height="21" rx="2" fill={fill}/><path d="M2 8h5M2 14h5M2 20h5"/><g stroke={active ? "#fff" : "currentColor"}><circle cx="14.5" cy="10.5" r="3"/><path d="M9 20c0-6 11-6 11 0"/></g></>}
+    {tab === "chats" && <path fill={fill} d="M14 3.5C7.7 3.5 3 7.7 3 13c0 2.7 1.5 5.3 4 7l-1 4 4.5-2.1c1.1.3 2.3.5 3.5.5 6.3 0 11-4.1 11-9.4S20.3 3.5 14 3.5Z"/>}
+    {tab === "contacts" && <><circle cx="11" cy="8" r="4.5" fill={fill}/><path d="M2.5 23v-2c0-7.5 17-7.5 17 0v2Z" fill={fill}/><path strokeLinecap="round" d="M19 7h6m-6 5h6m-3 5h3"/></>}
     {tab === "discover" && <><circle cx="14" cy="14" r="10.5" fill={fill}/><path d="m18.5 9.5-3 6-6 3 3-6Z" stroke={active ? "#fff" : "currentColor"} fill={active ? "#fff" : "none"}/></>}
     {tab === "me" && <><circle cx="14" cy="8.5" r="4.5" fill={fill}/><path d="M4.5 24v-2.5a9.5 7.5 0 0 1 19 0V24Z" fill={fill}/></>}
   </svg>;
@@ -709,15 +712,38 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
   const [stack, setStack] = useState<WxPage[]>([]);
   const [direction, setDirection] = useState<"push" | "pop">("push");
   const chat = useShibaChat(true);
-  const [ownerMessages, setOwnerMessages] = useState<LocalMessage[]>([]);
+  const [ownerMessages, setOwnerMessages] = useState<(LocalMessage & { sentAt: number })[]>([]);
   const messageUrls = useRef<string[]>([]);
   useEffect(() => () => messageUrls.current.forEach(url => URL.revokeObjectURL(url)), []);
-  const addOwnerMessage = (message: LocalMessage) => { if (message.kind !== "text") messageUrls.current.push(message.content); setOwnerMessages(items => [...items, message]); };
+  const addOwnerMessage = (message: LocalMessage) => {
+    if (message.kind !== "text") messageUrls.current.push(message.content);
+    const sentAt = Date.now();
+    setOwnerMessages(items => [...items, { ...message, sentAt }]);
+  };
   const [infoOwner, setInfoOwner] = useState(true);
   const [muted, setMuted] = useState(false);
+  const [quiet, setQuiet] = useState({ owner: false, shiba: false });
+  const infoKey = infoOwner ? "owner" : "shiba";
   const [pinned, setPinned] = useState(false);
+  const [homeMode, setHomeMode] = useState<"list" | "search" | "compose">("list");
+  function resetHome() {
+    setHomeMode("list");
+    setContactQuery("");
+  }
   const [query, setQuery] = useState("");
   const [showCallMenu, setShowCallMenu] = useState(false);
+  const [voiceOnly, setVoiceOnly] = useState(false);
+  const callTrigger = useRef<HTMLButtonElement | null>(null);
+  function dismissCallMenu() {
+    setShowCallMenu(false);
+    callTrigger.current?.focus({ preventScroll: true });
+  }
+  function dial(audio: boolean) {
+    enableCallSounds();
+    setVoiceOnly(audio);
+    setShowCallMenu(false);
+    push("call");
+  }
   const [status, setStatus] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const top = stack[stack.length - 1];
@@ -735,7 +761,15 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
   ];
   const push = (page: WxPage) => { setDirection("push"); setStack(current => [...current, page]); };
   const pop = () => { setDirection("pop"); setStack(current => current.slice(0, -1)); };
-  const now = clock();
+  const latest = ownerMessages[ownerMessages.length - 1];
+  const ownerPreview = !latest ? "" : latest.kind === "text" ? latest.content : latest.kind === "voice" ? "[语音]" : "[图片]";
+  const conversations = [
+    { key: "shiba", name: "小柴", avatar: SHIBA_AVATAR, sub: preview, sentAt: lastMessage?.sentAt, pinned: false },
+    { key: "owner", name: owner, avatar: ownerAvatar, sub: ownerPreview, sentAt: latest?.sentAt, pinned },
+  ] as const;
+  const isList = tab === "chats" && homeMode !== "compose";
+  const visible = conversations.filter(item => matches(item.name));
+  if (isList) visible.sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.sentAt || 0) - (a.sentAt || 0));
   const chatMenu = (isOwner: boolean) => <button aria-label="聊天信息" onClick={() => { setInfoOwner(isOwner); push("chatInfo"); }}><Ellipsis size={25} /></button>;
   const chevron = <span className="desk-wx__chev"><ChevronRight size={18} /></span>;
   const settingRow = (label: string, action: () => void, trailing: ReactNode = chevron) => <button className="desk-wx__setting" onClick={action}><span>{label}</span>{trailing}</button>;
@@ -753,14 +787,31 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
   const main = (
     <div className="desk-wx__main">
       {(tab === "chats" || tab === "contacts") && <>
-        <WxNav title={tab === "chats" ? "微信" : "通讯录"} />
+        {tab === "contacts" ? <WxNav title="通讯录" /> : homeMode === "list" ?
+          <WxNav title="微信" right={<div className="desk-wx__home-actions">
+            <button aria-label="搜索会话" onClick={() => setHomeMode("search")}><Search size={23} strokeWidth={1.8} /></button>
+            <button aria-label="发起聊天" onClick={() => setHomeMode("compose")}><CirclePlus size={23} strokeWidth={1.7} /></button>
+          </div>} /> :
+          <WxNav title={homeMode === "compose" ? "选择联系人" : "搜索"} onBack={resetHome} />}
         <div className={tab === "contacts" ? "desk-wx__contacts" : "desk-wx__conversations desk-wx__scroll"}>
         <div className={tab === "contacts" ? "desk-wx__scroll" : undefined}>
-          <label className="desk-wx__search"><Search size={16} /><input aria-label="搜索联系人" placeholder="搜索" value={contactQuery} onChange={e => setContactQuery(e.target.value)} /></label>
+          {(tab === "contacts" || homeMode !== "list") && <div className="desk-wx__search-area">
+            <label className="desk-wx__search"><Search size={16} /><input autoFocus={homeMode === "search"} aria-label="搜索联系人" placeholder="搜索" value={contactQuery} onChange={e => setContactQuery(e.target.value)} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); resetHome(); } }} /></label>
+          </div>}
           <ul className="desk-wx__list">
-            {matches("小柴") && row("shiba", <WxAvatar src={SHIBA_AVATAR} name="小柴" size={tab === "contacts" ? 36 : 44} />, "小柴", tab === "chats" ? preview : undefined, undefined, () => push(tab === "chats" ? "chat" : "shiba"))}
-            {matches(owner) && row("owner", <WxAvatar src={ownerAvatar} name={owner} size={tab === "contacts" ? 36 : 44} />, owner, tab === "chats" ? "" : undefined, undefined, () => push(tab === "chats" ? "ownerChat" : "owner"), tab === "chats" && pinned)}
+            {visible.map(item => {
+              const meta = isList && <span className="desk-wx__meta">
+                {item.sentAt && <time>{clock(new Date(item.sentAt))}</time>}
+                {(muted || quiet[item.key]) && <BellOff aria-label="消息免打扰" size={15} />}
+              </span>;
+              return row(item.key, <WxAvatar src={item.avatar} name={item.name} size={isList ? 48 : 36} />, item.name,
+                isList ? item.sub : undefined, meta, () => {
+                  if (tab === "contacts") push(item.key);
+                  else { resetHome(); push(item.key === "owner" ? "ownerChat" : "chat"); }
+                }, isList && item.pinned);
+            })}
           </ul>
+          {!visible.length && tab === "chats" && <p className="desk-wx__count">未找到联系人</p>}
           {tab === "contacts" && <p className="desk-wx__count">{["小柴", owner].filter(matches).length}个联系人</p>}
         </div>
         </div>
@@ -789,7 +840,7 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
       </>}
       <nav className="desk-wx__tabs">
         {tabs.map(([id, label]) => (
-          <button key={id} type="button" aria-current={tab === id} onClick={() => { setTab(id); setContactQuery(""); }}>
+          <button key={id} type="button" aria-current={tab === id} onClick={() => { setTab(id); resetHome(); }}>
             <WxTabIcon tab={id} active={tab === id} />
             {label}
           </button>
@@ -854,31 +905,33 @@ function WeChat({ data, origin }: { data: PortfolioData; onBack(): void; origin:
         {ownerMessages.length > 0 && <p className="desk-wx__system">仅本次会话可见，尚未发送给对方</p>}
         {ownerMessages.map((message, i) => <div key={i} className="desk-wx__msg desk-wx__msg--user"><div className="desk-wx__bubble">{message.kind === "voice" ? <audio controls src={message.content} aria-label="语音消息" /> : message.kind === "image" ? <img className="wx-message-image" src={message.content} alt="表情图片" /> : message.content}</div><WxAvatar src={ownerAvatar} name={owner} /></div>)}
       </div>
-      <WeChatComposer onMessage={addOwnerMessage} onMore={() => setShowCallMenu(true)} />
-      {showCallMenu && <div className="desk-wx__call-backdrop" onClick={() => setShowCallMenu(false)}
+      <WeChatComposer onMessage={addOwnerMessage} onMore={trigger => { callTrigger.current = trigger; setShowCallMenu(true); }} />
+      {showCallMenu && <div className="desk-wx__call-backdrop" onClick={dismissCallMenu}
         onKeyDown={event => {
-          if (event.key === "Escape") { event.stopPropagation(); setShowCallMenu(false); }
+          if (event.key === "Escape") { event.stopPropagation(); dismissCallMenu(); }
           if (event.key === "Tab") {
             event.preventDefault();
             const buttons = event.currentTarget.querySelectorAll("button");
-            buttons[document.activeElement === buttons[0] ? 1 : 0].focus();
+            const index = Array.from(buttons).findIndex(button => button === document.activeElement);
+            buttons[(index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
           }
         }}>
         <div role="dialog" aria-modal="true" aria-label="选择通话方式" className="desk-wx__call-sheet" onClick={event => event.stopPropagation()}>
-          <button autoFocus onClick={() => { enableCallSounds(); setShowCallMenu(false); push("call"); }}><Video size={20} aria-hidden="true" />视频通话</button>
-          <button onClick={() => setShowCallMenu(false)}>取消</button>
+          <button autoFocus onClick={() => dial(false)}><Video size={19} fill="currentColor" strokeWidth={1} aria-hidden="true" />视频通话</button>
+          <button onClick={() => dial(true)}><Phone size={17} fill="currentColor" strokeWidth={1} aria-hidden="true" />语音通话</button>
+          <button onClick={dismissCallMenu}>取消</button>
         </div>
       </div>}
     </div>,
     chatInfo: <div className="desk-wx__page-inner"><WxNav title="聊天信息" onBack={pop} /><div className="desk-wx__scroll">
       <div className="desk-wx__members"><button onClick={() => push(infoOwner ? "owner" : "shiba")}><WxAvatar src={infoOwner ? ownerAvatar : SHIBA_AVATAR} name={infoOwner ? owner : "小柴"} size={52}/><span>{infoOwner ? owner : "小柴"}</span></button></div>
       <div className="desk-wx__settings-group">{settingRow("查找聊天记录", () => { setQuery(""); push("searchChat"); })}</div>
-      <div className="desk-wx__settings-group"><div className="desk-wx__setting"><span>消息免打扰</span><button className="desk-wx__switch" role="switch" aria-label="消息免打扰" aria-checked={muted} onClick={() => setMuted(!muted)} /></div>{infoOwner && <div className="desk-wx__setting"><span>置顶聊天</span><button className="desk-wx__switch" role="switch" aria-label="置顶聊天" aria-checked={pinned} onClick={() => setPinned(!pinned)} /></div>}</div>
+      <div className="desk-wx__settings-group"><div className="desk-wx__setting"><span>消息免打扰</span><button className="desk-wx__switch" role="switch" aria-label="消息免打扰" aria-checked={quiet[infoKey]} onClick={() => setQuiet(current => ({ ...current, [infoKey]: !current[infoKey] }))} /></div>{infoOwner && <div className="desk-wx__setting"><span>置顶聊天</span><button className="desk-wx__switch" role="switch" aria-label="置顶聊天" aria-checked={pinned} onClick={() => setPinned(!pinned)} /></div>}</div>
 
     </div></div>,
     searchChat: <div className="desk-wx__page-inner"><WxNav title="查找聊天记录" onBack={pop}/><div className="desk-wx__scroll"><label className="desk-wx__search"><Search size={17}/><input autoFocus placeholder="搜索聊天内容" value={query} onChange={e => setQuery(e.target.value)}/></label>{query.trim() && <div className="desk-wx__search-results">{!infoOwner && chat.messages.some(m => stripThinking(m.content).includes(query)) ? chat.messages.filter(m => stripThinking(m.content).includes(query)).map((m,i) => <p key={i}>{stripThinking(m.content)}</p>) : <p>没有找到相关聊天记录</p>}</div>}</div></div>,
     settings: <div className="desk-wx__page-inner"><WxNav title="设置" onBack={pop}/><div className="desk-wx__scroll"><div className="desk-wx__settings-group"><div className="desk-wx__setting"><span>消息免打扰</span><button className="desk-wx__switch" role="switch" aria-label="消息免打扰" aria-checked={muted} onClick={() => setMuted(!muted)}/></div></div></div></div>,
-    call: <div className="desk-wx__page-inner desk-owner-call"><AssistantVideoCall deviceCall close={pop} identityName={owner} identityAvatar={ownerAvatar} /></div>,
+    call: <div className="desk-wx__page-inner desk-owner-call"><AssistantVideoCall deviceCall voiceOnly={voiceOnly} close={pop} identityName={owner} identityAvatar={ownerAvatar} /></div>,
     shiba: profile("shiba"),
     owner: profile("owner"),
     moments: (

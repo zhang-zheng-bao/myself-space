@@ -125,7 +125,7 @@ function loadSdk() {
   });
 }
 
-export default function AssistantVideoCall({ close, identityName = "视频通话", identityAvatar, deviceCall = false }: { deviceCall?: boolean; close(): void; identityName?: string; identityAvatar?: string }) {
+export default function AssistantVideoCall({ close, identityName = "视频通话", identityAvatar, deviceCall = false, voiceOnly = false }: { voiceOnly?: boolean; deviceCall?: boolean; close(): void; identityName?: string; identityAvatar?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const selfView = useRef<HTMLVideoElement>(null);
   const [previewCamera, setPreviewCamera] = useState(false);
@@ -670,14 +670,14 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
     finally { setAudioControlBusy(false); }
   }
   return <div className={`assistant-video-call${' assistant-video-call--' + phase}`}>
-    <section className="assistant-video-call__stage" data-clean={cleanView} aria-label="视频通话">
+    <section className="assistant-video-call__stage" data-clean={cleanView} aria-label={voiceOnly ? "语音通话" : "视频通话"}>
       <video ref={video} autoPlay playsInline muted
         onPlaying={() => { if (active.current && !active.current.signal.aborted) { silenceRing(); setHasPicture(true); } }}
-        style={{ visibility: hasPicture ? 'visible' : 'hidden' }} />
-      {!hasPicture && <div role="status" className="assistant-video-call__state">
+        style={{ visibility: hasPicture && !voiceOnly ? 'visible' : 'hidden' }} />
+      {(voiceOnly || !hasPicture) && <div role="status" className="assistant-video-call__state">
         {identityAvatar && <img src={identityAvatar} alt="" />}
         <strong>{deviceCall || dialing || phase === 'idle' ? identityName : '正在连接画面…'}</strong>
-        {(dialing || (deviceCall && cleanView)) && <small>等待对方接听…</small>}
+        {(dialing || (deviceCall && cleanView)) && <small>{voiceOnly && cleanView ? '语音通话中' : '等待对方接听…'}</small>}
         {phase === 'idle' && !dialing && <small>{message || {
           checking: '',
           ready: '通话已结束。',
@@ -693,7 +693,7 @@ export default function AssistantVideoCall({ close, identityName = "视频通话
         <button className="assistant-video-call__surface" aria-label="通话菜单" aria-expanded={showPanel} onClick={() => setShowPanel(value => !value)} />
         {(showPanel || blockedAudioUser) && <div className="assistant-video-call__sheet" role="group" aria-label="通话操作">
           <button type="button" onClick={() => void toggleMute()} disabled={audioControlBusy} aria-pressed={muted}>{muted ? '取消静音' : '静音'}</button>
-          <button type="button" onClick={() => setPreviewCamera(value => !value)} aria-pressed={previewCamera}>{previewCamera ? '关闭自拍小窗' : '打开自拍小窗'}</button>
+          {!voiceOnly && <button type="button" onClick={() => setPreviewCamera(value => !value)} aria-pressed={previewCamera}>{previewCamera ? '关闭自拍小窗' : '打开自拍小窗'}</button>}
           {manualSend && !muted && <button type="button" onClick={() => capture.current?.flush()}>发送当前语音</button>}
           {blockedAudioUser && <button type="button" onClick={() => {
             try { rtc.current?.resumeRemoteAudioStream(blockedAudioUser); setBlockedAudioUser(''); }
