@@ -1068,10 +1068,12 @@ function TurningPaper({ forward, offset, children, finish }: {
       const t = forward ? elapsed : 1 - elapsed;
       const lift = t * t * (3 - 2 * t);
       const bend = Math.sin(Math.PI * lift);
+      // Straighten at vertical so the outer edge never curls through the binding.
+      const curl = 1.55 * Math.sin(2 * Math.PI * lift);
       let x = 0, z = 0;
       strips.forEach((strip, i) => {
         const u = (i + .5) / strips.length;
-        const angle = Math.PI * lift + bend * (u - .5) * 1.85;
+        const angle = Math.PI * lift + curl * (u - .5);
         const dx = width / strips.length;
         strip.style.transform = `translate3d(${x - i * dx}px,0,${z}px) rotateY(${-angle}rad)`;
         strip.style.setProperty("--shade", String(.15 * Math.abs(Math.sin(angle))));
@@ -1163,9 +1165,11 @@ function NotebookSpread({ data, scene, ready, close }: { ready: boolean; data: P
       }}>
         <article key={visibleIndex} ref={reading} className="poetry-reading" tabIndex={0}>{page(visibleIndex)}</article>
       </div>
-      {turn && <TurningPaper forward={turn.forward} offset={turn.forward ? turn.offset : 0} finish={finishTurn}>
-        {page(turn.forward ? turn.previous : index)}
-      </TurningPaper>}
+      {turn && <div className="poetry-turn">
+        <TurningPaper forward={turn.forward} offset={turn.forward ? turn.offset : 0} finish={finishTurn}>
+          {page(turn.forward ? turn.previous : index)}
+        </TurningPaper>
+      </div>}
     </div>
     <button ref={closeButton} className="desk-focus-close" aria-label="合上笔记本" onClick={close}><X size={20}/></button>
   </div>;

@@ -412,7 +412,7 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 .poetry-sheet {
   --row: 28px; --spread-left: -100%; --page-left: 0%; --page-width: 100%;
   position: absolute; top: 0; left: 0; width: 360px; height: 508px;
-  transform-origin: 0 0; perspective: 1400px; color: #342e28;
+  transform-origin: 0 0; color: #342e28;
   font-family: "KaiTi", "STKaiti", "Kaiti SC", "Ink Serif", "Songti SC", serif;
 }
 .poetry-reading {
@@ -429,19 +429,26 @@ button.desk-resume { font: inherit; font-size: .85rem; text-align: left; cursor:
 .poetry-image { display: block; max-width: 100%; height: calc(6 * var(--row)); object-fit: contain; margin-top: var(--row); }
 .poetry-sheet button { display: grid; place-items: center; width: 44px; height: 100%; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .poetry-sheet button:hover { color: #953f27; }
-.poetry-right-page, .poetry-leaf { position: absolute; inset: 0 0 0 var(--page-left); }
+.poetry-right-page { position: absolute; inset: 0 0 0 var(--page-left); }
 .poetry-right-page { clip-path: inset(0 0 0 var(--covered, 0%)); }
 .poetry-sheet .poetry-left-page { position: absolute; left: var(--spread-left); top: 0; width: var(--page-width); }
 .poetry-sheet button:disabled { cursor: default; }
 .poetry-left-page .poetry-reading { inset: 7% 12% 1% 7%; pointer-events: none; }
 .poetry-desk--flat[data-turned="true"] .poetry-left-page { background: var(--paper); }
-.poetry-leaf { pointer-events: none; transform-style: preserve-3d; z-index: 2; }
+/* Project around the spine and keep the WebGL rings clear after projection. */
+.poetry-turn {
+  position: absolute; inset: 0 0 0 var(--spread-left); z-index: 2;
+  pointer-events: none; perspective: 1400px;
+}
+.poetry-desk:not(.poetry-desk--flat) .poetry-turn {
+  mask-image: linear-gradient(to right, black 45%, transparent 46.1%, transparent 52.7%, black 54%);
+}
+.poetry-leaf { position: absolute; inset: 0 0 0 50%; transform-style: preserve-3d; }
 .poetry-leaf::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #4b3827, transparent 85%); opacity: var(--shadow, 0); }
 .poetry-strip { position: absolute; inset: 0; transform-style: preserve-3d; }
 .poetry-strip-front, .poetry-strip-back {
   position: absolute; inset: 0; clip-path: var(--slice); backface-visibility: hidden;
   background: var(--paper);
-  mask-image: linear-gradient(to right, transparent 4%, black 11%);
 }
 .poetry-strip-front::after, .poetry-strip-back::after { content: ""; position: absolute; inset: 0; background: #574839; opacity: var(--shade, 0); }
 .poetry-strip-back { backface-visibility: visible; transform: translateZ(-.12px); }
