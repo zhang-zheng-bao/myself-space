@@ -24,8 +24,9 @@ export type DeskSceneOptions = {
   onReady?(): void;
 };
 
+export const notebookPaperColor = "#f7f2e7";
+
 export type DeskScene = {
-  notebookPaperGradient(): string | undefined;
   showTurnedNotebookPage(visible: boolean): void;
   notebookCoveredFraction(): number;
   screenTransform(hotspot: DeskHotspot, width: number, height: number): string | null;
@@ -739,32 +740,10 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const notebook = new THREE.Group();
   notebook.position.set(0.29, DESK_Y, -0.09);
   notebook.rotation.y = -0.16;
-  const pageTexture = (ruled: boolean) => track(canvasTexture(720, 1016, (ctx, w, h) => {
-    const random = seeded(24);
-    ctx.fillStyle = "#f7f2e7";
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 44000; i++) {
-      ctx.fillStyle = i % 2 ? "rgba(101,78,51,.07)" : "rgba(255,255,255,.35)";
-      ctx.fillRect(random() * w, random() * h, 1 + random() * 3, 1);
-    }
-    ctx.fillStyle = "#81756548";
-    if (ruled) {
-      // Bottom-face UVs reverse the vertical axis of the reading layout.
-      for (let y = h * .07 + 46; y + 2 <= h * .99; y += 56) {
-        ctx.fillRect(w * .12, h - y - 2, w * .81, 2);
-      }
-    }
-    const gutter = ctx.createLinearGradient(0, 0, 36, 0);
-    gutter.addColorStop(0, "rgba(94,71,44,.23)");
-    gutter.addColorStop(1, "rgba(94,71,44,0)");
-    ctx.fillStyle = gutter;
-    ctx.fillRect(0, 0, 36, h);
-  }));
-  const paperGrain = track(textureLoader.load("/desk/textures/notebook-paper-normal.png"));
   const coverGrain = track(textureLoader.load("/desk/textures/notebook-cover-normal.png"));
-  const paperSurface = { normalMap: paperGrain, normalScale: new THREE.Vector2(0.32, 0.32), roughness: 0.96 };
   const coverSurface = { normalMap: coverGrain, normalScale: new THREE.Vector2(0.48, 0.48), roughness: 0.88 };
-  const pageFace = std({ map: pageTexture(false), ...paperSurface });
+  // Match the CSS leaf throughout the turn, independent of scene lighting.
+  const pageFace = track(new THREE.MeshBasicMaterial({ color: notebookPaperColor, toneMapped: false }));
   const pageEdge = std({ color: 0xf4edde, roughness: 0.94 });
   const pageMaterials = [pageEdge, pageEdge, pageFace, pageFace, pageEdge, pageEdge];
   const paper = mesh(rbox(0.146, 0.012, 0.206, 0.002), pageMaterials);
@@ -781,10 +760,11 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   coverHinge.add(topCover);
   notebook.add(coverHinge);
   const leafHinge = new THREE.Group();
-  leafHinge.position.set(-0.073, 0.014, 0);
-  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), [pageEdge, pageEdge, pageFace, std({ map: pageTexture(true), ...paperSurface }), pageEdge, pageEdge]);
+  // CSS mirrors the writing surface around its left edge at the end of a turn.
+  leafHinge.position.set(paper.position.x - 0.073, paper.position.y + 0.006 - 0.0003, 0);
+  const leaf = mesh(rbox(0.146, 0.0006, 0.206, 0.0002), pageMaterials);
   leaf.visible = false;
-  leaf.position.x = 0.075;
+  leaf.position.x = 0.073;
   leafHinge.add(leaf);
   notebook.add(leafHinge);
   const ringShape = track(new THREE.TorusGeometry(0.008, 0.00072, 12, 48));
@@ -814,7 +794,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   addBindingDecals(paper, holeShape, holeMaterial, -0.0674, 0.00604);
   addBindingDecals(topCover, holeShape, holeMaterial, -0.065, -0.00154, true);
   addBindingDecals(topCover, holeShape, holeMaterial, -0.067, 0.00154);
-  addBindingDecals(leaf, holeShape, holeMaterial, -0.0673, -0.00034, true);
+  addBindingDecals(leaf, holeShape, holeMaterial, -0.0633, -0.00034, true);
   const bindingShadowMaterial = (side: "left" | "right") => {
     const map = track(textureLoader.load(`/desk/textures/binding-shadow-${side}.png`));
     map.colorSpace = THREE.SRGBColorSpace;
@@ -829,7 +809,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const shadowShape = track(new THREE.PlaneGeometry(0.016, 0.0145));
   addBindingDecals(paper, shadowShape, rightShadow, -0.065, 0.00602).renderOrder = -1;
   addBindingDecals(topCover, shadowShape, leftShadow, -0.063, -0.00152, true).renderOrder = -1;
-  addBindingDecals(leaf, shadowShape, leftShadow, -0.065, -0.00032, true).renderOrder = -1;
+  addBindingDecals(leaf, shadowShape, leftShadow, -0.061, -0.00032, true).renderOrder = -1;
   for (let i = 0; i < rings.count; i++) {
     rings.setMatrixAt(i, new THREE.Matrix4().makeRotationX(-0.27)
       .setPosition(-0.073, 0.0114, (i - 6.5) * 0.0145));
@@ -1439,7 +1419,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     const opening = focused === "notebook";
     bookOpening = reducedMotion ? Number(opening) : THREE.MathUtils.clamp(bookOpening + (opening ? dt : -dt) / 0.95, 0, 1);
     const coverProgress = THREE.MathUtils.smoothstep(bookOpening, 0, 0.78);
-    const openAngle = Math.PI - 0.04;
+    const openAngle = Math.PI;
     coverHinge.rotation.z = openAngle * coverProgress;
     // Lower the inverted cover beneath the leaf before the leaf settles on it.
     coverHinge.position.y = 0.0165 - 0.006 * THREE.MathUtils.smoothstep(coverProgress, 0.5, 1);
@@ -1458,7 +1438,9 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     for (const item of hoverables) {
       item.target = item.group.userData.hotspot === hovered && !focused && !drag ? item.maxLift : 0;
       item.lift = damp(item.lift, item.target, 14, dt);
-      item.group.position.y = item.baseY + item.lift;
+      // Lift both halves together so the open cover clears the laptop keys.
+      const readingLift = item.group === notebook ? 0.012 * coverProgress : 0;
+      item.group.position.y = item.baseY + item.lift + readingLift;
     }
 
     pan = damp(pan, portrait() ? panTarget : 0, 6, dt);
@@ -1593,30 +1575,12 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   const box = new THREE.Box3();
   const corner = new THREE.Vector3();
   return {
-    notebookPaperGradient() {
-      const sample = document.createElement("canvas");
-      sample.width = 4;
-      sample.height = 1;
-      const ctx = sample.getContext("2d");
-      if (!ctx) return;
-      // Read the lit page while the WebGL drawing buffer still holds this frame.
+    showTurnedNotebookPage(visible) {
+      if (leaf.visible === visible) return;
+      leaf.visible = visible;
+      // Swap the WebGL surface in the same paint as the CSS leaf.
       renderer.render(scene, camera);
-      const stops = [0.025, 0.15, 0.55, 0.96];
-      stops.forEach((u, i) => {
-        const point = paper.localToWorld(new THREE.Vector3((u - 0.5) * 0.146, 0.006, 0)).project(camera);
-        const x = (1 + point.x) * canvas.width / 2;
-        const y = (1 - point.y) * canvas.height / 2;
-        ctx.drawImage(canvas, x - 2, y - 2, 4, 4, i, 0, 1, 1);
-      });
-      const pixels = ctx.getImageData(0, 0, stops.length, 1).data;
-      if (stops.some((_, i) => pixels[i * 4 + 3] < 255)) return;
-      const colors = stops.map((u, i) => {
-        const [r, g, b] = pixels.subarray(i * 4, i * 4 + 3);
-        return `rgb(${r} ${g} ${b}) ${u * 100}%`;
-      });
-      return `linear-gradient(90deg, ${colors.join(", ")})`;
     },
-    showTurnedNotebookPage(visible) { leaf.visible = visible; },
     notebookCoveredFraction() {
       if (bookOpening === 0 || bookOpening === 1) return 1 - bookOpening;
       // Project the moving outer edge of the cover onto the stationary writing surface.

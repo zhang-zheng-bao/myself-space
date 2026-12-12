@@ -10,7 +10,7 @@ import { defaultCaseWorks } from "../caseStudies";
 import AssistantVideoCall from "../components/AssistantVideoCall";
 import SlidePlayer from "../components/SlidePlayer";
 import { getVisitorKey } from "../tracking";
-import { createDeskScene, type DeskHotspot, type DeskScene } from "./deskScene";
+import { createDeskScene, notebookPaperColor, type DeskHotspot, type DeskScene } from "./deskScene";
 import { appIconUrl, homeApps, homeSize, homeScreenUrl, wallpaperUrl, type HomeDevice } from "./deviceAppearance";
 import "./desk.css";
 import wechatOwnerAvatar from "./assets/wechat-owner-avatar.jpg";
@@ -1042,7 +1042,7 @@ function TurningPaper({ forward, offset, children, finish }: {
         "--slice": `inset(0 max(0%, calc(${right}% - .4px)) 0 ${left}%)`,
       } as CSSProperties}>
         <div className="poetry-strip-front"><div className="poetry-reading">{children}</div></div>
-        <div className="poetry-strip-back" />
+        <div className="poetry-strip-back"><div className="poetry-reading"><div className="poetry-ruled" /></div></div>
       </div>;
     })}
   </div>;
@@ -1082,8 +1082,6 @@ function NotebookSpread({ data, scene, ready, close }: { ready: boolean; data: P
     if (index === 0 && step < 0) return close();
     if (index + step >= pageCount) return;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const gradient = scene?.notebookPaperGradient();
-      if (gradient) sheet.current?.style.setProperty("--paper-light", gradient);
       setTurn({ previous: index, forward: step > 0, offset: reading.current?.scrollTop || 0 });
     }
     setSelected(index + step);
@@ -1104,8 +1102,10 @@ function NotebookSpread({ data, scene, ready, close }: { ready: boolean; data: P
         flip(event.key === "ArrowRight" ? 1 : -1);
       }
     }}>
-    <div ref={sheet} className="poetry-sheet" role="region" aria-label="诗与随笔">
-      <button className="poetry-left-page" aria-label={index === 0 ? "点击左侧封壳合上" : "点击左页向前翻"} disabled={!ready || !!turn} onClick={() => flip(-1)} />
+    <div ref={sheet} className="poetry-sheet" style={{ "--paper": notebookPaperColor } as CSSProperties} role="region" aria-label="诗与随笔">
+      <button className="poetry-left-page" aria-label={index === 0 ? "点击左侧封壳合上" : "点击左页向前翻"} disabled={!ready || !!turn} onClick={() => flip(-1)}>
+        {turned && <span className="poetry-reading" aria-hidden="true"><span className="poetry-ruled" /></span>}
+      </button>
       <div className="poetry-right-page" onClick={() => {
         if (!window.getSelection()?.toString()) flip(1);
       }}>
