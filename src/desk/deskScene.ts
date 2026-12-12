@@ -747,9 +747,12 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
       ctx.fillStyle = i % 2 ? "rgba(101,78,51,.07)" : "rgba(255,255,255,.35)";
       ctx.fillRect(random() * w, random() * h, 1 + random() * 3, 1);
     }
-    ctx.fillStyle = "rgba(112,103,90,.32)";
+    ctx.fillStyle = "#81756548";
     if (ruled) {
-      for (let y = 76; y < h - 40; y += 38) ctx.fillRect(38, y, w - 66, 1.4);
+      // Bottom-face UVs reverse the vertical axis of the reading layout.
+      for (let y = h * .07 + 46; y + 2 <= h * .99; y += 56) {
+        ctx.fillRect(w * .12, h - y - 2, w * .81, 2);
+      }
     }
     const gutter = ctx.createLinearGradient(0, 0, 36, 0);
     gutter.addColorStop(0, "rgba(94,71,44,.23)");
