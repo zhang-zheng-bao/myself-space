@@ -1,3 +1,4 @@
+import { lampPanel, lampTouch } from "./lampPanel";
 import { homeScreenUrl, type HomeDevice } from "./deviceAppearance";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -845,14 +846,11 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
   lamp.add(lampHead);
   scene.add(lamp);
   addHotspot("lamp", lamp, lamp, 0);
-  const lampControls: THREE.Object3D[] = [];
-  const brightnessBars: THREE.Mesh[] = [];
+  let panel: ReturnType<typeof lampPanel> | undefined;
   const lampEmissive: THREE.MeshStandardMaterial[] = [];
   gltfLoader.load("/desk/models/desk-lamp.glb?v=20261122", gltf => {
     gltf.scene.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
-      if (/Power_touch|Power touch|Mode_M|Mode M|Brightness_bar|Brightness bar/.test(object.name)) lampControls.push(object);
-      if (/Brightness_bar|Brightness bar/.test(object.name)) brightnessBars.push(object);
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       if (disposed) {
         object.geometry.dispose();
@@ -864,10 +862,18 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
         track(material);
         if (material instanceof THREE.MeshStandardMaterial && /^Lamp diffuser(?:\.\d+)?$/.test(material.name)) lampEmissive.push(material);
       });
+      if (materials.some(material => /^(Printed gray|Controls)(?:\.\d+)?$/.test(material.name))) {
+        object.visible = false;
+        return;
+      }
+      if (object.name.startsWith("Thin_rounded_base")) {
+        object.updateMatrix();
+        panel = lampPanel(object.material, object.matrix);
+        object.material = track(panel.material);
+      }
       object.castShadow = true;
       object.receiveShadow = true;
     });
-    brightnessBars.sort((a, b) => Number(a.name.match(/(\d+)$/)?.[1] ?? 0) - Number(b.name.match(/(\d+)$/)?.[1] ?? 0));
     if (!disposed) lamp.add(gltf.scene);
   });
   lamp.updateMatrixWorld(true);
@@ -1318,17 +1324,12 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     if (focused === "lamp") {
       if (!cancelled && moved <= 8 && event.button === 0 && powerOn && plugObjects.get("lamp")!.connected) {
         toPointer(event); raycaster.setFromCamera(pointer,camera);
-        const hits = lampControls.map(object => {
-          const bounds = new THREE.Box3().setFromObject(object).expandByScalar(.002);
-          const point = raycaster.ray.intersectBox(bounds,new THREE.Vector3());
-          return {object,distance:point?point.distanceTo(camera.position):Infinity};
-        }).sort((a,b)=>a.distance-b.distance);
-        const hit=hits[0];
-        if(hit && Number.isFinite(hit.distance)) {
-          if(/Power/.test(hit.object.name)) {lampOn=!lampOn;options.onLampChange?.(lampOn);}
-          else if(/Mode/.test(hit.object.name)) lampMode=(lampMode+1)%3;
-          else lampBrightness=(Number(hit.object.name.match(/(\d+)$/)?.[1]??7)+1)/8;
-        }
+        const hit = panel && lampTouch(raycaster.ray, lamp);
+        if (hit === "power") {
+          lampOn = !lampOn;
+          options.onLampChange?.(lampOn);
+        } else if (hit === "mode") lampMode = (lampMode + 1) % 3;
+        else if (typeof hit === "number") lampBrightness = hit;
       }
       return;
     }
@@ -1532,7 +1533,7 @@ export function createDeskScene(options: DeskSceneOptions): DeskScene {
     musicLevel = damp(musicLevel, musicOn && powerOn && plugObjects.get("speaker")!.connected ? 1 : 0, 5, dt);
     const temperature = [0xffefda, 0xffd39a, 0xe6f0ff][lampMode];
     spot.color.setHex(temperature); lampGlow.color.setHex(temperature);
-    brightnessBars.forEach((bar,index) => {bar.visible = index < Math.round(lampBrightness*8);});
+    if (panel) panel.lights.value = lit * Math.round(lampBrightness * 8);
     spot.intensity = 0.65 * lampLevel;
     lampGlow.intensity = 0.025 * lampLevel;
     lampEmissive.forEach(material => { material.emissiveIntensity = 0.85 * lampLevel; });
