@@ -619,3 +619,9 @@ html[data-site-theme="sketch"] .shiba-assistant__menu button:hover {
     width: 36px;
   }
 }
+
+html[data-site-theme="sketch"] .sketch-notebook .sketch-modal-close {
+  z-index: 3;
+  border-radius: 50%;
+  background: #fff;
+}
