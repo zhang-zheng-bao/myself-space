@@ -304,7 +304,7 @@ function SketchPage(props: Props & {
     if (journeyOpen) {
       const skills = ["短视频运营", "内容策划", "AI工具应用", "原型图绘制", "数据分析", "文案写作"];
       return (
-        <PageSheet title="人生旅途" action={<button type="button" className="sketch-more" onClick={() => onJourney(false)}><ArrowLeft size={16} /> 返回</button>}>
+        <PageSheet title="大学四年" action={<button type="button" className="sketch-more" onClick={() => onJourney(false)}><ArrowLeft size={16} /> 返回</button>}>
           <div className="sketch-journey-full">
             {experiences.map((experience) => (
               <article key={experience.id}>
@@ -342,7 +342,7 @@ function SketchPage(props: Props & {
         </div>
         <Rule />
         <div className="sketch-heading">
-          <h2 className="sketch-title">人生旅途</h2>
+          <h2 className="sketch-title">大学四年</h2>
           <button type="button" className="sketch-more" onClick={() => onJourney(true)}>看全文 <ArrowRight size={16} /></button>
         </div>
         <div className="sketch-journey">
