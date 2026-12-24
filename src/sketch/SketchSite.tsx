@@ -109,6 +109,9 @@ export default function SketchSite(props: Props) {
   const pageRef = useRef<HTMLDivElement>(null);
   const leafHostRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  const versoRef = useRef<HTMLDivElement>(null);
+  const turnedPages = useRef<{ position: number; sheet: HTMLElement }[]>([]);
+  const turning = useRef(false);
   const finishTurn = useRef<(() => void) | null>(null);
   const [journeyOpen, setJourneyOpen] = useState(false);
   const [selectedWork, setSelectedWork] = useState<{ work: Work; namespace: "works" | "poems" | "ai" } | null>(null);
@@ -127,21 +130,49 @@ export default function SketchSite(props: Props) {
     [data.profile.pageCopy?.poemList, poemToWork],
   );
   const activeIndex = Math.max(0, visibleNavItems.findIndex((item) => item.key === activeTab));
-  // 桌面端翻页：整张纸绕书脊翻到左边，纸背透出正面的反字，落下时淡出露回左页视频；往前翻是同一过程倒放。
+  const position = activeIndex + (journeyOpen ? .5 : 0);
+  const positionRef = useRef(position);
+  positionRef.current = position;
+
+  // 左页：在首页时是人物视频，往后翻过去的纸留在上面，露出纸背。
+  const syncVerso = useCallback(() => {
+    const verso = versoRef.current;
+    if (!verso) return;
+    turnedPages.current = turnedPages.current.filter((item) => item.position < positionRef.current);
+    const covered = positionRef.current > 0;
+    verso.parentElement?.toggleAttribute("data-covered", covered);
+    const top = turnedPages.current.at(-1);
+    verso.replaceChildren(...(covered && top ? [top.sheet] : []));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!turning.current) syncVerso();
+  }, [position, syncVerso]);
+
+  // 桌面端翻页：往后翻时旧页绕书脊盖到左页；往前翻时把左页的纸翻回来。
   const turnPage = useCallback((forward: boolean, apply: () => void) => {
     // 翻页途中再点别的标签：立刻翻完，再翻新的。
     finishTurn.current?.();
     const page = pageRef.current;
     const host = leafHostRef.current;
-    const flat = !page || !host
-      || window.matchMedia("(max-width: 820px)").matches
-      || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (flat) {
+    const cover = versoRef.current?.parentElement;
+    if (!page || !host || !cover) {
       apply();
       return;
     }
     const old = page.cloneNode(true) as HTMLElement;
+    const oldPosition = positionRef.current;
+    turning.current = true;
     flushSync(apply);
+    if (forward) turnedPages.current.push({ position: oldPosition, sheet: old.cloneNode(true) as HTMLElement });
+    if (window.matchMedia("(max-width: 820px), (prefers-reduced-motion: reduce)").matches) {
+      turning.current = false;
+      syncVerso();
+      return;
+    }
+    if (!forward) syncVerso();
+    cover.toggleAttribute("data-turning", true);
+
     const sheet = forward ? old : page.cloneNode(true) as HTMLElement;
     const face = (name: string, content: HTMLElement) => {
       const element = document.createElement("div");
@@ -163,16 +194,18 @@ export default function SketchSite(props: Props) {
     };
     front.lastElementChild?.animate([{ opacity: 0 }, { opacity: 1, offset: .5 }, { opacity: 1 }], timing);
     back.lastElementChild?.animate([{ opacity: 1 }, { opacity: 1, offset: .5 }, { opacity: 0 }], timing);
-    back.animate([{ opacity: 1 }, { opacity: 1, offset: .66 }, { opacity: 0 }], timing);
     const animation = leaf.animate([{ transform: "none" }, { transform: "rotateY(-180deg)" }], timing);
     const done = () => {
       if (finishTurn.current !== done) return;
       finishTurn.current = null;
+      turning.current = false;
+      if (forward) syncVerso();
+      cover.toggleAttribute("data-turning", false);
       host.replaceChildren();
     };
     finishTurn.current = done;
     animation.finished.then(done, done);
-  }, []);
+  }, [syncVerso]);
 
   const navigate = useCallback((tab: SectionKey) => {
     if (tab === activeTab) {
@@ -208,6 +241,7 @@ export default function SketchSite(props: Props) {
               小柴
             </span>
           </div>
+          <div ref={versoRef} className="sketch-verso" aria-hidden="true" inert />
           <div className="sketch-cover-copy">
             <h1>{zhText(data.profile.name)}</h1>
             {data.profile.tagline ? <p>{zhText(data.profile.tagline)}</p> : null}

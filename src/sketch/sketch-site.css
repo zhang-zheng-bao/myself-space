@@ -198,8 +198,24 @@
 .sketch-leaf-face { position: absolute; inset: 0; background: var(--page); backface-visibility: hidden; }
 .sketch-leaf-face > .sketch-page { position: absolute; inset: 0; box-shadow: none; }
 .sketch-leaf-face > i { position: absolute; inset: 0; background: linear-gradient(90deg, #1c2a3180, #1c2a3126); }
-.sketch-leaf-back { background: #f6f7f7; box-shadow: 0 0 2em #1c2a3155; transform: rotateY(180deg); }
-.sketch-leaf-back > .sketch-page { background: none; filter: grayscale(.7) blur(.6px); opacity: .2; transform: scaleX(-1); }
+.sketch-leaf-back { background: #f6f7f7; transform: rotateY(180deg); }
+.sketch-leaf-back > .sketch-page,
+.sketch-verso > .sketch-page { background: none; box-shadow: none; filter: grayscale(.7) blur(.6px); opacity: .2; transform: scaleX(-1); }
+
+/* 盖在左页上的纸背，宽度与右页一致，以书脊对齐。 */
+.sketch-verso { position: absolute; inset: 0; display: none; background: #f6f7f7; color: var(--ink); }
+.sketch-verso > .sketch-page { position: absolute; inset: 0 0 0 auto; width: 100%; }
+.sketch-cover[data-covered] .sketch-verso { display: block; }
+.sketch-cover[data-covered] .sketch-cover-copy { background: none; color: var(--ink); }
+.sketch-cover[data-covered] .sketch-cassette { padding-top: calc(var(--u) * .4); background: #f6f7f7; box-shadow: 0 0 calc(var(--u) * 1.2) calc(var(--u) * .8) #f6f7f7; }
+.sketch-cover[data-covered] :is(h1, .sketch-cover-copy > p) { visibility: hidden; }
+.sketch-cover[data-covered] .sketch-progress { background-image: linear-gradient(#22282c59, #22282c59); }
+.sketch-cover[data-covered] .sketch-progress span { background: var(--blue); }
+.sketch-cover[data-covered] .sketch-track-meta small { color: var(--pencil); }
+.sketch-cover[data-covered] .sketch-autoplay-hint { color: var(--blue); }
+.sketch-cover[data-covered] .sketch-cassette-controls button:hover:not(:disabled) { color: var(--blue); }
+.sketch-cassette { transition: opacity .2s; }
+.sketch-cover[data-turning] .sketch-cassette { opacity: 0; transition: none; }
 .sketch-leaf-back > i { background: linear-gradient(270deg, #1c2a3180, #1c2a3126); }
 
 /* 书边标签 */
@@ -364,6 +380,7 @@ a.sketch-tool-card:hover { background: var(--tint); }
   .sketch-book { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); }
   .sketch-gutter { left: 44.45%; }
   .sketch-leaf-host { --spine: 44.45%; }
+  .sketch-verso > .sketch-page { width: 125%; }
   .sketch-dog-note { display: none; }
 }
 
@@ -396,6 +413,15 @@ a.sketch-tool-card:hover { background: var(--tint); }
   .sketch-cassette-controls button { width: 40px; height: 44px; }
   .sketch-page { overflow: visible; box-shadow: none; }
   .sketch-gutter { display: none; }
+  .sketch-cover[data-covered] .sketch-verso { display: none; }
+  .sketch-cover[data-covered] .sketch-cover-copy { background: none; color: #fff; }
+  .sketch-cover[data-covered] .sketch-cassette { padding-top: 0; background: none; box-shadow: none; }
+  .sketch-cover[data-covered] .sketch-track-meta small { color: #c3ced2; }
+  .sketch-cover[data-covered] .sketch-progress { background-image: linear-gradient(#ffffff59, #ffffff59); }
+  .sketch-cover[data-covered] .sketch-progress span { background: #fff; }
+  .sketch-cover[data-covered] .sketch-autoplay-hint { color: #ffd76a; }
+  .sketch-site[data-page="intro"] .sketch-cover[data-covered] .sketch-cover-copy { background: linear-gradient(transparent, #0b1113cc 55%); }
+  .sketch-cover[data-covered] :is(h1, .sketch-cover-copy > p) { visibility: visible; }
   .sketch-sheet, .sketch-home { gap: 20px; padding: 26px 20px 32px; }
   .sketch-site { font-size: 16px; }
   .sketch-intro-text { font-size: 22px; }
