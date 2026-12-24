@@ -158,5 +158,9 @@ return {
 };
 };
 `;
+const realtimeStart = body.indexOf('function iflytekRealtimeWebSocketUrl(');
+const realtimeEnd = body.indexOf('function recognizePcmWithIflytek(', realtimeStart);
+if (realtimeStart < 0 || realtimeEnd < 0) throw new Error('Continuous recognition boundaries changed');
+body = body.slice(0, realtimeStart) + "const { recognizeContinuousPcmWithIflytek } = require('./iflytek-realtime.cjs');\n\n" + body.slice(realtimeEnd);
 fs.writeFileSync('server/wanchuang-engine.cjs', header.replace('acquire, validateRemote})','acquire, validateRemote, onEvent})') + body + footer);
 console.log('Synced portable server engine (no Electron dependency).');

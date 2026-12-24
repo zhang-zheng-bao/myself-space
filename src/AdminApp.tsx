@@ -1,3 +1,4 @@
+import { VisitorCalls } from "./components/VisitorCalls";
 import { readUniversityBooks } from "./desk/universityBooks";
 import React, { ChangeEvent, createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -3573,7 +3574,7 @@ export default function AdminApp() {
       { key: "profile", label: "站点资料", icon: UserRound },
       { key: "tracking", label: "站点检测", icon: Activity },
       { key: "modules", label: "模块管理", icon: LayoutList },
-      { key: "toolSettings", label: "应用配置", icon: LayoutGrid },
+      { key: "toolSettings", label: "应用管理", icon: LayoutGrid },
       { key: "resume", label: "个人简历", icon: FileText },
       { key: "experiences", label: "我的经历", icon: Briefcase },
       { key: "works", label: "作品媒体", icon: LayoutGrid },
@@ -4710,7 +4711,7 @@ export default function AdminApp() {
          */}
         <div className="admin-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3 md:px-5 md:py-4">
           <div className="mx-auto w-full max-w-4xl space-y-3.5">
-            {active === "toolSettings" && <AppSettingsAdmin />}
+            {active === "toolSettings" && <AppSettingsAdmin uploadFile={uploadMediaFile} />}
             {active === "modules" && (
               <>
                 <Section
@@ -4898,11 +4899,11 @@ export default function AdminApp() {
                     })}
                   </div>
                 </ProfileGroup>
-                <ProfileGroup title="首页模块" description="首页「人生旅途」「兴趣爱好」的开关和兴趣爱好卡片">
+                <ProfileGroup title="首页模块" description="首页「大学四年」「兴趣爱好」的开关和兴趣爱好卡片">
                   <div className="space-y-2">
                     <VisibilitySwitch
-                      name="人生旅途"
-                      hint="关闭后兴趣爱好会顶到人生旅途的位置；经历内容仍用于简历和 3D 书桌。"
+                      name="大学四年"
+                      hint="关闭后兴趣爱好会顶到大学四年的位置；经历内容仍用于简历和 3D 书桌。"
                       checked={data.profile.pageCopy?.homeJourneyVisible !== false}
                       disabled={saving}
                       onChange={(next) => {
@@ -7352,7 +7353,7 @@ export default function AdminApp() {
                               </div>
                             </div>
                           ) : (
-                            <div className="space-y-3">
+                            <div className="space-y-3" key={chatVisitorKey}>
                               <div className="flex flex-wrap items-end justify-between gap-2 border-b border-zinc-800/80 pb-3">
                                 <div>
                                   <h3 className="text-sm font-semibold text-white">{selectedVisitor?.label || `访客 ${shortVisitorKey(chatVisitorKey)}`}</h3>
@@ -7360,6 +7361,7 @@ export default function AdminApp() {
                                 </div>
                                 <span className="text-[11px] text-zinc-500">{chats?.loading ? "读取中…" : `${chats?.conversations.length ?? 0} 个会话`}</span>
                               </div>
+                              <VisitorCalls visitor={chatVisitorKey} refresh={analyticsRefresh} />
                               {chats?.loading ? (
                                 <p className="flex items-center gap-2 py-4 text-xs text-zinc-500"><Loader2 className="animate-spin" size={12} /> 正在读取聊天会话…</p>
                               ) : !chats?.conversations.length ? (

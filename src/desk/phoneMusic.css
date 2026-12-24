@@ -1,0 +1,66 @@
+.desk-app.phone-music {
+  background: linear-gradient(#931f1e, #701818 40%, #410e0e);
+  color: #ffefebbf;
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.phone-music[data-dim=true] { background: linear-gradient(#46191c, #14090a); }
+.phone-music button {
+  display: grid; place-items: center; min-width: 44px; min-height: 44px;
+  background: none; color: inherit; border: 0; padding: 0; font: inherit; cursor: pointer;
+}
+.phone-music button:active { opacity: .55; }
+.phone-music button:disabled { opacity: .35; cursor: default; }
+.phone-music button[aria-pressed=true] { color: #ff7979; }
+.phone-music button svg { stroke-width: 1.4; }
+.phone-music > header, .phone-music footer, .pm-controls, .pm-meta, .pm-overlay header {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.phone-music > header { margin: 52px 8px 0; }
+.phone-music .desk-empty { margin: auto; color: inherit; }
+.phone-music .pm-disc {
+  position: absolute; left: 36px; top: 212px; width: 328px; height: 328px;
+  border-radius: 50%; background: #fff1; box-shadow: inset 0 0 2px #fff3;
+}
+.pm-disc::before {
+  content: ""; position: absolute; inset: 12px; border-radius: inherit;
+  background: repeating-radial-gradient(#0000 0 2px, #0002 3px, #ffffff06 4px),
+    conic-gradient(#393939, #060606 24%, #383838 50%, #060606 76%, #393939);
+  box-shadow: inset 0 0 0 2px #0009, 0 2px 9px #24000099;
+}
+.pm-disc span {
+  display: grid; place-items: center; position: relative; border-radius: inherit; overflow: hidden;
+  width: 206px; height: 206px; background: linear-gradient(135deg,#a33131,#480b10);
+  box-shadow: 0 0 0 5px #090909c9; font-size: 82px; animation: desk-spin 22s linear infinite paused;
+}
+.pm-disc img { width: 100%; height: 100%; object-fit: cover; }
+.pm-arm { position: absolute; left: 184px; top: 127px; width: 170px; pointer-events: none; transform-origin: 16px 16px; transition: transform .55s ease; }
+.phone-music[data-playing=true] .pm-disc span { animation-play-state: running; }
+.phone-music[data-playing=true] .pm-arm { transform: rotate(20deg); }
+.pm-meta { position: absolute; inset: 555px 18px auto 25px; gap: 22px; }
+.pm-meta div { flex: 1; min-width: 0; }
+.pm-meta strong, .pm-meta span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pm-meta strong { font-size: 20px; font-weight: 500; }
+.pm-meta span { margin-top: 4px; font-size: 16px; opacity: .74; }
+.pm-time { position: absolute; inset: 626px 28px auto; display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; color: #fff7; }
+.pm-time input {
+  margin: 0; width: 100%; height: 28px; appearance: none; cursor: pointer;
+  background: linear-gradient(to right,#ffffffa6 var(--played),#fff3 var(--played)) center / 100% 2px no-repeat;
+}
+.pm-time input::-webkit-slider-thumb { appearance: none; width: 7px; height: 7px; border-radius: 50%; background: white; }
+.pm-time input::-moz-range-thumb { width: 7px; height: 7px; border: none; border-radius: 50%; background: white; }
+.pm-controls { position: absolute; inset: 696px 18px auto; }
+.pm-controls button:nth-child(3) { width: 68px; height: 64px; }
+.phone-music footer { position: absolute; inset: 778px 18px auto; color: #fff7; }
+.phone-music footer svg { width: 19px; }
+.phone-music ~ .desk-homebar { background: #fffc; }
+.pm-overlay { position: absolute; inset: 0; display: flex; align-items: end; background: #0006; }
+.pm-overlay [role=dialog] { width: 100%; max-height: 65%; overflow: auto; padding: 0 24px 44px; border-radius: 24px 24px 0 0; background: #2e1618; color: #fff; }
+.pm-overlay header { position: sticky; top: 0; background: inherit; height: 64px; font-size: 18px; }
+.pm-overlay button[aria-current] { width: 100%; justify-items: start; text-align: left; border-top: 1px solid #fff1; }
+.pm-overlay button[aria-current=true] { color: #ff9186; }
+.pm-overlay p { white-space: pre-wrap; line-height: 2; overflow-wrap: anywhere; }
+.pm-overlay textarea { width: 100%; height: 110px; background: transparent; color: inherit; border: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pm-disc span { animation: none; }
+  .pm-arm { transition: none; }
+}

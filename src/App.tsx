@@ -48,6 +48,7 @@ import EntranceCinematic from "./components/EntranceCinematic";
 import { isReturningFromTool } from "./toolNavigation";
 import { InkCharacter, InkScenery } from "./components/InkTheme";
 import InkIntro from "./components/InkIntro";
+import { AiSkillsIcon, ViewsIcon, WorksIcon } from "./components/HomeStatIcons";
 import { InkArrowIcon, InkBookIcon, InkMailIcon } from "./components/InkIcons";
 import ShibaAssistant from "./components/ShibaAssistant";
 import PostFeed, { ImageReader } from "./components/PostFeed";
@@ -2720,9 +2721,9 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
   const statCopy = pageCopy?.homeStats;
   const hobbies = pageCopy?.hobbies ?? defaultHobbies;
   const stats = [
-    { icon: Play, ...defaultHomeStats.works, value: statCopy?.works?.value || `${Math.max(10, data.works.length)}+`, ...statCopy?.works },
-    { icon: BarChart3, ...defaultHomeStats.plays, ...statCopy?.plays },
-    { icon: Sparkles, ...defaultHomeStats.ai, ...statCopy?.ai },
+    { icon: WorksIcon, ...defaultHomeStats.works, value: statCopy?.works?.value || `${Math.max(10, data.works.length)}+`, ...statCopy?.works },
+    { icon: ViewsIcon, ...defaultHomeStats.plays, ...statCopy?.plays },
+    { icon: AiSkillsIcon, ...defaultHomeStats.ai, ...statCopy?.ai },
   ];
 
   return (
@@ -2734,7 +2735,7 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
         <div className="dashboard-stats">
           {stats.map(({ icon: Icon, value, label, detail }) => (
             <article key={label}>
-              <span className="stat-icon"><Icon size={22} /></span>
+              <span className="stat-icon"><Icon /></span>
               <div><strong>{value}</strong><em>{label}</em><small>{detail}</small></div>
             </article>
           ))}
@@ -2743,7 +2744,7 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
 
       {pageCopy?.homeJourneyVisible !== false && (
         <section className="dashboard-section">
-          <div className="section-kicker"><span />人生旅途 <b>/</b> LIFE JOURNEY</div>
+          <div className="section-kicker"><span />大学四年 <b>/</b> FOUR YEARS IN COLLEGE</div>
           <CareerTimeline experiences={data.experiences} />
         </section>
       )}
@@ -2796,19 +2797,27 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
 }
 
 const DeskApp = lazy(() => import("./desk/DeskApp"));
+const SketchSite = lazy(() => import("./sketch/SketchSite"));
 
 export default function App() {
   if (window.location.pathname.startsWith("/admin")) { dismissBootLoader(false); return <AdminApp />; }
   if (window.location.pathname.startsWith("/desk")) return <Suspense fallback={null}><DeskApp /></Suspense>;
-  // 默认原主题；允许从桌面的主题菜单直接进入染墨。
-  const [theme, setTheme] = useState<'original' | 'ink'>(() => new URLSearchParams(location.search).get('theme') === 'ink' ? 'ink' : 'original');
+  // 默认原主题；允许从桌面的主题菜单直接进入其他主题。
+  const [theme, setTheme] = useState<'original' | 'ink' | 'sketch'>(() => {
+    const requested = new URLSearchParams(location.search).get('theme');
+    return requested === 'ink' || requested === 'sketch' ? requested : 'original';
+  });
   useEffect(() => {
-    const url = new URL(location.href);
-    if (url.searchParams.has('theme')) {
+    const url = new URL(window.location.href);
+    if (theme === 'original') {
       url.searchParams.delete('theme');
-      history.replaceState(null, '', url);
+    } else {
+      url.searchParams.set('theme', theme);
     }
-  }, []);
+    if (url.href !== window.location.href) {
+      window.history.replaceState(null, '', url);
+    }
+  }, [theme]);
   const [data, setData] = useState<PortfolioData>(normalizeData(emptyPortfolioData));
   const [portfolioConfigReady, setPortfolioConfigReady] = useState(false);
   const [portfolioReady, setPortfolioReady] = useState(false);
@@ -2983,9 +2992,43 @@ export default function App() {
     <>
     {portfolioConfigReady && entranceAnimationEnabled && !returningFromTool && <EntranceCinematic ready={portfolioReady} soundReady={!data.profile.musicAutoplay || !(data.musicTracks || []).some(track => track.audioUrl) || musicSettled} musicLeadSeconds={data.profile.pageCopy?.musicLeadSeconds ?? 3} onMusicEntry={beginMusicEntry} onEntered={completeEntrance} />}
     {portfolioReady && <div data-theme={theme} data-analytics-page={siteEntered ? activeTab : undefined} data-analytics-title={navItems.find(item => item.key === activeTab)?.label} className="portfolio-site" inert={!siteEntered} aria-hidden={!siteEntered}>
+      <MobileViewingNotice />
+      {theme === "sketch" ? (
+        <Suspense fallback={null}>
+          <SketchSite
+            data={data}
+            visibleNavItems={visibleNavItems}
+            activeTab={activeTab}
+            onNavigate={setActiveTab}
+            sectionShown={sectionShown}
+            heroMedia={<HeroArt />}
+            themePicker={<ThemePicker current="sketch" onChange={setTheme} />}
+            onDesk={(rect) => coverThenSwitch("desk", rect, () => window.location.assign("/desk"), true)}
+            musicAutoplay={musicEntryReady && data.profile.musicAutoplay}
+            onAutoplaySettled={completeMusicAttempt}
+            zhText={zhText}
+            categoryLabel={categoryLabel}
+            isVideoWork={isVideoWork}
+            poemToWork={poemToWork}
+            getWorkLinkMeta={getWorkLinkMeta}
+            contentIdentity={contentIdentity}
+            videoIdentity={videoIdentity}
+            casePageUrl={casePageUrl}
+            workCategories={workCategories}
+            renderPdfCover={(url) => <PdfFirstPage url={url} />}
+            renderFallbackPane={(tab) => {
+              if (tab === "posts") return <PostPane items={data.profile.pageCopy?.postList || []} description={pageCopy.posts} />;
+              if (tab === "poems") return <PoemPane items={data.profile.pageCopy?.poemList || []} description={pageCopy.poems} />;
+              if (tab === "prospects") return <GalleryPane items={data.gallery || []} onSelect={setSelectedGallery} description={pageCopy.gallery} />;
+              if (tab === "resume") return <ResumePane data={data} />;
+              return null;
+            }}
+          />
+        </Suspense>
+      ) : (
+        <>
       {theme === 'ink' && <InkScenery />}
       <FloatingSentences config={floatingSentencesConfig} />
-      <MobileViewingNotice />
 
       <header className="site-header">
         <button type="button" data-track="navigation:brand" className="site-brand" onClick={() => setActiveTab("intro")}>
@@ -3091,8 +3134,10 @@ export default function App() {
       </main>
       {selectedWork && <WorkModal namespace={(data.profile.pageCopy?.poemList || []).some((poem, index) => poemToWork(poem, index).id === selectedWork.id) ? "poems" : "works"} work={selectedWork} onClose={() => setSelectedWork(null)} />}
       {selectedAiWork && <WorkModal namespace="ai" work={selectedAiWork} onClose={() => setSelectedAiWork(null)} />}
-      {selectedGallery && <GalleryModal item={selectedGallery} onClose={() => setSelectedGallery(null)} />}
       {selectedTreasure && <TreasureModal item={selectedTreasure} onClose={() => setSelectedTreasure(null)} />}
+        </>
+      )}
+      {selectedGallery && <GalleryModal item={selectedGallery} onClose={() => setSelectedGallery(null)} />}
       <ShibaAssistant ready={siteEntered} />
     </div>}
     </>

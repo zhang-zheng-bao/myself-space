@@ -72,6 +72,13 @@ jobs:
             throw "WanChuang runtime provisioning failed; existing service has not been restarted"
           }
 
+      - name: Install and verify speech recognition model
+        shell: powershell
+        working-directory: C:\deploy-zhengbao
+        run: |
+          & "C:\Program Files\nodejs\npm.cmd" run setup:voice
+          if ($LASTEXITCODE -ne 0) { throw "Speech model verification failed before restart" }
+
       - name: Build (frontend + server bundle)
         shell: powershell
         working-directory: C:\deploy-zhengbao

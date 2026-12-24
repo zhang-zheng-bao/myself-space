@@ -13,6 +13,7 @@ import COS from "cos-nodejs-sdk-v5";
 import mammoth from "mammoth";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { WebSocket } from "ws";
+import { clearCallArchives } from "./server/call-archive";
 import { registerAvatarCall } from "./server/avatar-call";
 import { createServer as createViteServer } from "vite";
 import compression from "compression";
@@ -2886,6 +2887,7 @@ async function startServer() {
       }
       const { error: mErr } = await memoriesQ;
       if (mErr && !missingSchema(mErr.message)) return res.status(500).json({ error: mErr.message });
+      clearCallArchives(all ? undefined : keys);
       const { error: vErr } = await visitsQ;
       if (vErr) return res.status(500).json({ error: vErr.message });
       const { error: pErr } = await visitorsQ;
@@ -2917,6 +2919,7 @@ async function startServer() {
     app.use(compression({ filter: (req, res) => /\.(?:glb|hdr)$/.test(req.path) || compression.filter(req, res) }));
     app.use(express.static(distPath, {
       setHeaders(res, filePath) {
+        if (filePath.endsWith(".html")) res.setHeader("Cache-Control", "no-cache");
         const relative = path.relative(distPath, filePath).split(path.sep).join("/");
         // 带内容哈希的打包文件可以长期缓存；书桌素材改动时会换文件名或 ?v= 版本号。
         if (relative.startsWith("assets/")) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
@@ -2924,6 +2927,7 @@ async function startServer() {
       },
     }));
     app.get("*", (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
