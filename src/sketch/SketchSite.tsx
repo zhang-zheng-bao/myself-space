@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MouseEvent } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight,
   Download, ExternalLink, FileText, Headphones, Image, Music2, Pause, Play, Repeat1,
@@ -127,7 +127,7 @@ export default function SketchSite(props: Props) {
     [data.profile.pageCopy?.poemList, poemToWork],
   );
   const activeIndex = Math.max(0, visibleNavItems.findIndex((item) => item.key === activeTab));
-  // 桌面端翻页：往后翻时旧页转走露出新页；往前翻时空白页盖回来再换内容。
+  // 桌面端翻页只在右页内进行：往后翻时旧页转到书脊收掉，往前翻时新页从书脊转回来，左页始终不被挡。
   const turnPage = useCallback((forward: boolean, apply: () => void) => {
     // 翻页途中再点别的标签：立刻翻完，再翻新的。
     finishTurn.current?.();
@@ -140,26 +140,25 @@ export default function SketchSite(props: Props) {
       apply();
       return;
     }
+    const old = page.cloneNode(true) as HTMLElement;
+    flushSync(apply);
     const leaf = document.createElement("div");
     leaf.className = "sketch-leaf";
-    leaf.inert = true;
-    const front = forward ? page.cloneNode(true) as HTMLElement : document.createElement("div");
-    front.classList.add("sketch-leaf-front");
-    const back = document.createElement("div");
-    back.className = "sketch-leaf-back";
-    leaf.append(front, back);
-    host.append(leaf);
-    if (forward) apply();
-    const turned = "rotateY(-180deg)";
-    const animation = leaf.animate(
-      [{ transform: forward ? "none" : turned }, { transform: forward ? turned : "none" }],
-      { duration: 620, easing: "cubic-bezier(.45,.05,.3,1)", fill: "forwards" },
-    );
+    const shade = document.createElement("i");
+    leaf.append(forward ? old : page.cloneNode(true), shade);
+    host.replaceChildren(...(forward ? [leaf] : [old, leaf]));
+    const timing: KeyframeAnimationOptions = {
+      duration: 420,
+      easing: "cubic-bezier(.3,.3,.7,.8)",
+      direction: forward ? "normal" : "reverse",
+      fill: "both",
+    };
+    shade.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    const animation = leaf.animate([{ transform: "none" }, { transform: "rotateY(-90deg)" }], timing);
     const done = () => {
       if (finishTurn.current !== done) return;
       finishTurn.current = null;
-      if (!forward) apply();
-      requestAnimationFrame(() => leaf.remove());
+      host.replaceChildren();
     };
     finishTurn.current = done;
     animation.finished.then(done, done);
@@ -231,7 +230,7 @@ export default function SketchSite(props: Props) {
           )}
         </div>
         <div className="sketch-gutter" aria-hidden="true" />
-        <div ref={leafHostRef} className="sketch-leaf-host" aria-hidden="true" />
+        <div ref={leafHostRef} className="sketch-leaf-host" aria-hidden="true" inert />
 
         <div className="sketch-side">
           <button type="button" className="sketch-brand" data-track="navigation:brand" onClick={() => navigate("intro")}>{zhText(data.profile.name)}</button>
