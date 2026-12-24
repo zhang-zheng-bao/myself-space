@@ -9,8 +9,14 @@
       // 切换主题跳转过来时，加载页沿用过场的底色；直接打开书桌页也用浅色。
       try {
         var veil = sessionStorage.getItem("theme-veil");
+        var requestedTheme = new URLSearchParams(location.search).get("theme");
         sessionStorage.removeItem("theme-veil");
-        if (veil || location.pathname.startsWith("/desk")) document.documentElement.dataset.veil = veil || "desk";
+        if (veil || requestedTheme === "sketch" || location.pathname.startsWith("/desk")) {
+          document.documentElement.dataset.veil = veil || requestedTheme || "desk";
+        }
+        if (veil === "sketch" || requestedTheme === "sketch") {
+          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#f3eee3");
+        }
       } catch (error) {}
     </script>
     <style>
@@ -36,6 +42,11 @@
       html[data-veil="desk"] .boot-loader__bars i {background:#8a8478;box-shadow:none;}
       html[data-veil="desk"] .boot-loader__bars i:nth-child(3) {background:#bdb7ab;}
       html[data-veil="desk"] .boot-loader__brand, html[data-veil="desk"] .boot-loader__status {color:#7d786e;}
+      html[data-veil="sketch"], html[data-veil="sketch"] body, html[data-veil="sketch"] #root {background:#f3eee3;color:#22302c;}
+      html[data-veil="sketch"] #boot-loader {background:#f3eee3;color:#22302c;}
+      html[data-veil="sketch"] .boot-loader__bars i {background:#d9534a;box-shadow:none;}
+      html[data-veil="sketch"] .boot-loader__bars i:nth-child(3) {background:#77736a;}
+      html[data-veil="sketch"] .boot-loader__brand, html[data-veil="sketch"] .boot-loader__status {color:#77736a;}
       @keyframes bootSignal {from{transform:scaleY(.35)}to{transform:scaleY(1)}}
       @media(prefers-reduced-motion:reduce) {.boot-loader__bars i{animation:none;}}
     </style>

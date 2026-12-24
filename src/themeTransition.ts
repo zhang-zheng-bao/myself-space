@@ -1,7 +1,7 @@
 import "./components/theme-veil.css";
 
-export type VeilTheme = "original" | "ink" | "desk";
-const labels: Record<VeilTheme, string> = { original: "原主题", ink: "染墨", desk: "3D 桌面" };
+export type VeilTheme = "original" | "ink" | "sketch" | "desk";
+const labels: Record<VeilTheme, string> = { original: "原主题", ink: "染墨", sketch: "手绘", desk: "3D 桌面" };
 const KEY = "theme-veil";
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
