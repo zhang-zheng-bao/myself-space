@@ -182,7 +182,7 @@ export default function SketchSite(props: Props) {
     window.scrollTo({ top: 0, behavior: "instant" });
     const nav = navRef.current;
     const current = nav?.querySelector<HTMLElement>("[aria-current]");
-    if (nav && current) nav.scrollTo({ left: current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2, behavior: "smooth" });
+    if (nav && current) nav.scrollTo({ left: current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2, top: current.offsetTop - nav.offsetTop - (nav.clientHeight - current.offsetHeight) / 2, behavior: "smooth" });
   }, [activeTab, journeyOpen]);
 
   const selectHomeWork = (work: Work) => setSelectedWork({ work, namespace: poemWorkIds.has(work.id) ? "poems" : "works" });
@@ -781,7 +781,7 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
   }, [playing, currentTrack?.audioUrl]);
   useEffect(() => {
     const pauseForVideo = (event: Event) => {
-      if (!(event.target instanceof HTMLVideoElement)) return;
+      if (!(event.target instanceof HTMLVideoElement) || event.target.muted) return;
       const audio = audioRef.current;
       if (!audio || audio.paused) return;
       audio.pause();
