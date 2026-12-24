@@ -129,8 +129,13 @@ export default function SketchSite(props: Props) {
     () => new Set((data.profile.pageCopy?.poemList || []).map((poem, index) => poemToWork(poem, index).id)),
     [data.profile.pageCopy?.poemList, poemToWork],
   );
-  const activeIndex = Math.max(0, visibleNavItems.findIndex((item) => item.key === activeTab));
-  const position = activeIndex + (journeyOpen ? .5 : 0);
+  // 后台可以调整栏目顺序，但首页始终是第一页（位置 0），人物视频只跟着首页。
+  const pagePosition = useCallback(
+    (tab: SectionKey) => (tab === "intro" ? 0 : visibleNavItems.findIndex((item) => item.key === tab) + 1),
+    [visibleNavItems],
+  );
+  const activePosition = pagePosition(activeTab);
+  const position = activePosition + (journeyOpen ? .5 : 0);
   const positionRef = useRef(position);
   positionRef.current = position;
 
@@ -212,12 +217,11 @@ export default function SketchSite(props: Props) {
       if (journeyOpen) turnPage(false, () => setJourneyOpen(false));
       return;
     }
-    const target = visibleNavItems.findIndex((item) => item.key === tab);
-    turnPage(target > activeIndex, () => {
+    turnPage(pagePosition(tab) > activePosition, () => {
       setJourneyOpen(false);
       onNavigate(tab);
     });
-  }, [activeIndex, activeTab, journeyOpen, onNavigate, turnPage, visibleNavItems]);
+  }, [activePosition, activeTab, journeyOpen, onNavigate, pagePosition, turnPage]);
 
   useEffect(() => {
     pageRef.current?.scrollTo({ top: 0, behavior: "instant" });
