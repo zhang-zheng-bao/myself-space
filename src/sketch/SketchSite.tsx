@@ -781,7 +781,7 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
   }, [playing, currentTrack?.audioUrl]);
   useEffect(() => {
     const pauseForVideo = (event: Event) => {
-      if (!(event.target instanceof HTMLVideoElement) || event.target.muted) return;
+      if (!(event.target instanceof HTMLVideoElement) || event.target.closest(".sketch-photo")) return;
       const audio = audioRef.current;
       if (!audio || audio.paused) return;
       audio.pause();
