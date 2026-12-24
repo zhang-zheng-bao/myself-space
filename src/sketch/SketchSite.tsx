@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowRight, BarChart3, BookOpen, Check, ChevronLeft, ChevronRight,
-  Download, ExternalLink, FileText, Headphones, Image, Mail, Music2, Pause, Play, Repeat1,
-  Search, SkipBack, SkipForward, Sparkles, X,
+  ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight,
+  Download, ExternalLink, FileText, Headphones, Image, Music2, Pause, Play, Repeat1,
+  Search, SkipBack, SkipForward, X,
 } from "lucide-react";
 import type { MusicTrack, Poem, PortfolioData, SectionKey, SlideDeck, TreasureItem, Work, WorkLink } from "../types";
 import { defaultHomeStats, defaultPageCopy } from "../types";
@@ -53,20 +53,22 @@ type Props = {
   renderFallbackPane: (tab: SectionKey) => ReactNode;
 };
 
-const SKETCH_PAGES: Record<SectionKey, { title: string; sub: string; copy?: keyof typeof defaultPageCopy; quote?: string }> = {
-  intro: { title: "关于我", sub: "about me" },
-  resume: { title: "个人简历", sub: "curriculum", copy: "resume" },
-  works: { title: "作品展示", sub: "portfolio", copy: "works", quote: "“文章合为时而著，歌诗合为事而作。”作品因想法而生。" },
-  cases: { title: "案例分析", sub: "case studies", copy: "cases", quote: "拆解优秀案例，记录画面、叙事与 Prompt 的设计思路。" },
-  ai: { title: "AI专区", sub: "ai zone", copy: "aiZone", quote: "“苟日新，日日新，又日新。”与 AI 共作，另辟一片试验田。" },
-  toolbox: { title: "工具箱", sub: "toolbox", copy: "toolbox" },
-  prospects: { title: "应用技能", sub: "applied skills", copy: "gallery", quote: "所学皆可施展。" },
-  posts: { title: "图文分享", sub: "notes", copy: "posts", quote: "“读万卷书，行万里路。”一图一记，分享所见所想。" },
-  slides: { title: "演示文稿", sub: "slides", copy: "slides", quote: "“工欲善其事，必先利其器。”把思考整理成一页页演示。" },
-  treasures: { title: "我的珍藏", sub: "treasures", copy: "treasures" },
-  poems: { title: "诗与惆怅", sub: "poems", copy: "poems" },
-  contact: { title: "联系方式", sub: "contact", copy: "contact", quote: "“海内存知己，天涯若比邻。”愿在此处相逢。" },
+const SKETCH_PAGES: Record<SectionKey, { title: string; copy?: keyof typeof defaultPageCopy; quote?: string }> = {
+  intro: { title: "关于我" },
+  resume: { title: "个人简历", copy: "resume" },
+  works: { title: "作品展示", copy: "works", quote: "“文章合为时而著，歌诗合为事而作。”作品因想法而生。" },
+  cases: { title: "案例分析", copy: "cases", quote: "拆解优秀案例，记录画面、叙事与 Prompt 的设计思路。" },
+  ai: { title: "AI专区", copy: "aiZone", quote: "“苟日新，日日新，又日新。”与 AI 共作，另辟一片试验田。" },
+  toolbox: { title: "工具箱", copy: "toolbox" },
+  prospects: { title: "应用技能", copy: "gallery", quote: "所学皆可施展。" },
+  posts: { title: "图文分享", copy: "posts", quote: "“读万卷书，行万里路。”一图一记，分享所见所想。" },
+  slides: { title: "演示文稿", copy: "slides", quote: "“工欲善其事，必先利其器。”把思考整理成一页页演示。" },
+  treasures: { title: "我的珍藏", copy: "treasures" },
+  poems: { title: "诗与惆怅", copy: "poems" },
+  contact: { title: "联系方式", copy: "contact", quote: "“海内存知己，天涯若比邻。”愿在此处相逢。" },
 };
+
+const BLUE = "#1f55c9";
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const formatTime = (seconds: number) => {
@@ -104,17 +106,15 @@ export default function SketchSite(props: Props) {
     getWorkLinkMeta, contentIdentity, videoIdentity, casePageUrl, workCategories, renderPdfCover,
     renderFallbackPane,
   } = props;
-  const siteRef = useRef<HTMLElement>(null);
-  const panelRef = useRef<HTMLElement>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [activeSheet, setActiveSheet] = useState(0);
-  const [entering, setEntering] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const leafHostRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const finishTurn = useRef<(() => void) | null>(null);
+  const [journeyOpen, setJourneyOpen] = useState(false);
   const [selectedWork, setSelectedWork] = useState<{ work: Work; namespace: "works" | "poems" | "ai" } | null>(null);
   const [workImagePreview, setWorkImagePreview] = useState<{ images: string[]; index: number; work: Work; namespace: "works" | "poems" | "ai" } | null>(null);
   const [selectedSlide, setSelectedSlide] = useState<SlideDeck | null>(null);
   const [treasureIndex, setTreasureIndex] = useState<number | null>(null);
-  const transitionTimer = useRef<number | null>(null);
 
   const pageCopy = { ...defaultPageCopy, ...(data.profile.pageCopy || {}) };
   const musicTracks = useMemo(() => data.musicTracks || [], [data.musicTracks]);
@@ -127,195 +127,126 @@ export default function SketchSite(props: Props) {
     [data.profile.pageCopy?.poemList, poemToWork],
   );
   const activeIndex = Math.max(0, visibleNavItems.findIndex((item) => item.key === activeTab));
-  const counter = activeTab === "intro"
-    ? `${String(activeSheet + 1).padStart(2, "0")} / 03`
-    : `${String(activeIndex + 1).padStart(2, "0")} / ${String(visibleNavItems.length).padStart(2, "0")}`;
-  const contactVisible = visibleNavItems.some((item) => item.key === "contact");
-
-  const navigate = useCallback((tab: SectionKey) => {
-    if (tab === activeTab || leaving) return;
-    setMenuOpen(false);
-    setLeaving(true);
-    if (transitionTimer.current !== null) window.clearTimeout(transitionTimer.current);
-    transitionTimer.current = window.setTimeout(() => {
-      onNavigate(tab);
-      setLeaving(false);
-    }, 260);
-  }, [activeTab, leaving, onNavigate]);
-
-  useEffect(() => {
-    setEntering(true);
-    setActiveSheet(0);
-    const panel = panelRef.current;
-    if (panel && window.matchMedia("(min-width: 821px)").matches) panel.scrollTo({ top: 0, behavior: "instant" });
-    else window.scrollTo({ top: 0, behavior: "instant" });
-    const frame = requestAnimationFrame(() => requestAnimationFrame(() => setEntering(false)));
-    return () => cancelAnimationFrame(frame);
-  }, [activeTab]);
-
-  useEffect(() => () => {
-    if (transitionTimer.current !== null) window.clearTimeout(transitionTimer.current);
+  // 桌面端翻页：往后翻时旧页转走露出新页；往前翻时空白页盖回来再换内容。
+  const turnPage = useCallback((forward: boolean, apply: () => void) => {
+    // 翻页途中再点别的标签：立刻翻完，再翻新的。
+    finishTurn.current?.();
+    const page = pageRef.current;
+    const host = leafHostRef.current;
+    const flat = !page || !host
+      || window.matchMedia("(max-width: 820px)").matches
+      || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (flat) {
+      apply();
+      return;
+    }
+    const leaf = document.createElement("div");
+    leaf.className = "sketch-leaf";
+    leaf.inert = true;
+    const front = forward ? page.cloneNode(true) as HTMLElement : document.createElement("div");
+    front.classList.add("sketch-leaf-front");
+    const back = document.createElement("div");
+    back.className = "sketch-leaf-back";
+    leaf.append(front, back);
+    host.append(leaf);
+    if (forward) apply();
+    const turned = "rotateY(-180deg)";
+    const animation = leaf.animate(
+      [{ transform: forward ? "none" : turned }, { transform: forward ? turned : "none" }],
+      { duration: 620, easing: "cubic-bezier(.45,.05,.3,1)", fill: "forwards" },
+    );
+    const done = () => {
+      if (finishTurn.current !== done) return;
+      finishTurn.current = null;
+      if (!forward) apply();
+      requestAnimationFrame(() => leaf.remove());
+    };
+    finishTurn.current = done;
+    animation.finished.then(done, done);
   }, []);
 
-  useLayoutEffect(() => {
-    const panel = panelRef.current;
-    if (!panel || activeTab !== "intro") return;
-    const sheets = Array.from(panel.querySelectorAll(".sketch-sheet")) as HTMLElement[];
-    const anchors = Array.from(panel.querySelectorAll(".sketch-sheet-anchor")) as HTMLElement[];
-    if (!sheets.length || sheets.length !== anchors.length) return;
+  const navigate = useCallback((tab: SectionKey) => {
+    if (tab === activeTab) {
+      if (journeyOpen) turnPage(false, () => setJourneyOpen(false));
+      return;
+    }
+    const target = visibleNavItems.findIndex((item) => item.key === tab);
+    turnPage(target > activeIndex, () => {
+      setJourneyOpen(false);
+      onNavigate(tab);
+    });
+  }, [activeIndex, activeTab, journeyOpen, onNavigate, turnPage, visibleNavItems]);
 
-    const mobileQuery = window.matchMedia("(max-width: 820px)");
-    const mobile = mobileQuery.matches;
-    // 桌面端纸张在右侧面板里滚动，吸顶位置相对面板；手机端相对窗口。
-    const layoutSheets = () => {
-      const viewportHeight = mobileQuery.matches ? window.innerHeight : panel.clientHeight;
-      const base = mobileQuery.matches ? 68 : 14;
-      sheets.forEach((sheet, index) => {
-        const top = Math.min(base + index * 8, viewportHeight - sheet.offsetHeight - 18);
-        sheet.style.top = `${top}px`;
-        sheet.dataset.top = String(top);
-      });
-      const last = sheets[sheets.length - 1];
-      const rest = viewportHeight - last.offsetHeight;
-      // 用容器末尾的占位补高，外边距会挡住最后一张纸吸顶。
-      last.parentElement?.style.setProperty("--tail", `${Math.max(0, rest - (mobileQuery.matches ? Number(last.dataset.top || 0) + 40 : 0))}px`);
-    };
-    layoutSheets();
-
-    const update = () => {
-      const panelRect = mobile ? null : panel.getBoundingClientRect();
-      const vh = mobile ? window.innerHeight : panel.clientHeight;
-      const threshold = mobile ? vh * 0.45 : (panelRect?.top || 0) + vh * 0.45;
-      let active = 0;
-      sheets.forEach((sheet, index) => {
-        const next = anchors[index + 1];
-        const anchorTop = anchors[index].getBoundingClientRect().top;
-        if (anchorTop < threshold) active = index;
-        let progress = 0;
-        if (next) {
-          const nextTop = mobile ? next.getBoundingClientRect().top : next.getBoundingClientRect().top - (panelRect?.top || 0);
-          const covered = Number(sheet.dataset.top || 0) + sheet.offsetHeight - nextTop;
-          progress = clamp(covered / Math.min(sheet.offsetHeight, vh), 0, 1);
-        }
-        sheet.style.setProperty("--p", progress.toFixed(3));
-      });
-      setActiveSheet(active);
-    };
-
-    update();
-    const onResize = () => {
-      layoutSheets();
-      update();
-    };
-    const onScroll = () => update();
-    if (mobileQuery.matches) window.addEventListener("scroll", onScroll, { passive: true });
-    else panel.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onResize);
-    const observer = new ResizeObserver(onResize);
-    observer.observe(panel);
-    sheets.forEach((sheet) => observer.observe(sheet));
-    document.fonts?.ready.then(onResize);
-    return () => {
-      if (mobileQuery.matches) window.removeEventListener("scroll", onScroll);
-      else panel.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onResize);
-      observer.disconnect();
-    };
-  }, [activeTab, data.experiences.length, works.length]);
+  useEffect(() => {
+    pageRef.current?.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: 0, behavior: "instant" });
+    const nav = navRef.current;
+    const current = nav?.querySelector<HTMLElement>("[aria-current]");
+    if (nav && current) nav.scrollTo({ left: current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2, behavior: "smooth" });
+  }, [activeTab, journeyOpen]);
 
   const selectHomeWork = (work: Work) => setSelectedWork({ work, namespace: poemWorkIds.has(work.id) ? "poems" : "works" });
   const requestDesk = (element: HTMLElement) => onDesk(element.getBoundingClientRect());
 
   return (
-    <section ref={siteRef} className="sketch-site" data-page={activeTab}>
-      <header className="sketch-header">
-        <button type="button" className="sketch-brand" data-track="navigation:brand" onClick={() => navigate("intro")}>
-          <b>{data.profile.name}</b><small>一“页”知我</small>
-        </button>
-        <nav className="sketch-nav" aria-label="主要导航">
-          {visibleNavItems.map((item) => (
-            <button key={item.key} type="button" data-track={`navigation:${item.key}`} aria-current={activeTab === item.key ? "page" : undefined} onClick={() => navigate(item.key)}>
-              {activeTab === item.key ? <Rough shape="ellipse" seed={7 + activeIndex} stroke="#d9534a" className="sketch-nav-circle">{item.label}</Rough> : item.label}
-            </button>
-          ))}
-          <button type="button" data-track="navigation:desk" onClick={(event) => requestDesk(event.currentTarget)}>3D桌面</button>
-        </nav>
-        <div className="sketch-theme-sticky">{themePicker}</div>
-        <button type="button" className="sketch-menu-button" aria-label={menuOpen ? "关闭导航" : "打开导航"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
-          {menuOpen ? <X size={21} /> : <MenuIcon />}
-        </button>
-      </header>
-      {menuOpen && (
-        <nav className="sketch-mobile-nav" aria-label="移动端导航">
-          {visibleNavItems.map((item) => (
-            <button key={item.key} type="button" data-track={`navigation:mobile:${item.key}`} aria-current={activeTab === item.key ? "page" : undefined} onClick={() => navigate(item.key)}>
-              <span>{activeTab === item.key ? <Rough shape="ellipse" seed={17 + activeIndex} stroke="#d9534a" className="sketch-nav-circle">{item.label}</Rough> : item.label}</span><small>{item.sub}</small>
-            </button>
-          ))}
-          <button type="button" data-track="navigation:mobile:desk" onClick={(event) => { requestDesk(event.currentTarget); setMenuOpen(false); }}>
-            <span>3D桌面</span><small>MY DESK</small>
-          </button>
-        </nav>
-      )}
-
-      <main className="sketch-layout">
-        <aside className="sketch-hero">
-          <figure className="sketch-polaroid">
-            <span className="sketch-tape sketch-counter">{counter}</span>
-            <div className="sketch-hero-media">{heroMedia}</div>
-            <figcaption>我和小柴 · 2026</figcaption>
-          </figure>
-          <div className="sketch-hero-copy">
-            <div className="sketch-hero-note" aria-label="它会说话，右下角找它">
-              <span>它会说话，<br />右下角找它</span>
-              <svg viewBox="0 0 70 40" aria-hidden="true"><path d="M64 4 C 52 14, 36 26, 10 31" /><path d="M18 22 C 14 26, 11 29, 9.5 31.5 C 14 32.5, 18 33, 22 35" /></svg>
-            </div>
-            <span className="sketch-kicker">create · share · a better tomorrow</span>
-            <h1><span className="sketch-highlight">{zhText(data.profile.name)}</span></h1>
-            {data.profile.tagline ? <p className="sketch-tagline">{zhText(data.profile.tagline)}</p> : null}
-            <p className="sketch-quote">{zhText(data.profile.quote)}</p>
-            <div className="sketch-actions">
-              <Rough shape="rect" seed={4} className="sketch-action-frame">
-                <button type="button" data-track="hero:view-portfolio" className="sketch-button sketch-button--primary" onClick={() => navigate("works")}><BookOpen size={21} />查看作品集<ArrowRight size={16} /></button>
-              </Rough>
-              {contactVisible && (
-                <Rough shape="rect" seed={9} className="sketch-action-frame">
-                  <button type="button" data-track="hero:contact" className="sketch-button" onClick={() => navigate("contact")}><Mail size={20} />联系我</button>
-                </Rough>
-              )}
-            </div>
+    <section className="sketch-site" data-page={activeTab}>
+      <main className="sketch-book">
+        <aside className="sketch-cover">
+          <div className="sketch-photo">
+            {heroMedia}
+            <span className="sketch-dog-note" aria-hidden="true">
+              <svg viewBox="0 0 40 60"><path d="M27 56 C 31 38, 25 20, 9 7" /><path d="M8 22 C 8 16, 7.5 11, 8 6 C 14 8, 19 8.5, 24 8" /></svg>
+              小柴
+            </span>
+          </div>
+          <div className="sketch-cover-copy">
+            <h1>{zhText(data.profile.name)}</h1>
+            {data.profile.tagline ? <p>{zhText(data.profile.tagline)}</p> : null}
+            <p>{zhText(data.profile.quote)}</p>
             <Cassette tracks={musicTracks} autoplay={musicAutoplay} onAutoplaySettled={onAutoplaySettled} zhText={zhText} />
           </div>
         </aside>
 
-        <section ref={panelRef} className="sketch-content-panel">
-          <div className={`sketch-content${leaving ? " leaving" : ""}${entering ? " entering" : ""}`}>
-            {visibleNavItems.length === 0 ? (
-              <div className="sketch-empty"><h2>站点正在整理中</h2><p>所有栏目都被隐藏了，暂时没有可以展示的内容。<br />进后台 /admin 的「模块管理」重新打开需要的栏目即可。</p></div>
-            ) : (
-              <SketchPage
-                {...props}
-                pageCopy={pageCopy}
-                works={works}
-                activeTab={activeTab}
-                navigate={navigate}
-                onSelectWork={selectHomeWork}
-                onSelectAiWork={(work) => setSelectedWork({ work, namespace: "ai" })}
-                onSelectSlide={setSelectedSlide}
-                onSelectTreasure={setTreasureIndex}
-                onCaseNavigate={(work) => {
-                  const url = casePageUrl(work.pageUrl);
-                  if (url) window.location.assign(url);
-                }}
-              />
-            )}
-          </div>
-        </section>
-        <footer className="sketch-footer">
-          备案号：
-          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">皖ICP备2026017545号</a>
-        </footer>
+        <div ref={pageRef} className="sketch-page">
+          {visibleNavItems.length === 0 ? (
+            <div className="sketch-empty-state"><h3>站点正在整理中</h3><p>所有栏目都被隐藏了，暂时没有可以展示的内容。<br />进后台 /admin 的「模块管理」重新打开需要的栏目即可。</p></div>
+          ) : (
+            <SketchPage
+              {...props}
+              pageCopy={pageCopy}
+              works={works}
+              activeTab={activeTab}
+              navigate={navigate}
+              journeyOpen={journeyOpen}
+              onJourney={(open) => turnPage(open, () => setJourneyOpen(open))}
+              onSelectWork={selectHomeWork}
+              onSelectAiWork={(work) => setSelectedWork({ work, namespace: "ai" })}
+              onSelectSlide={setSelectedSlide}
+              onSelectTreasure={setTreasureIndex}
+              onCaseNavigate={(work) => {
+                const url = casePageUrl(work.pageUrl);
+                if (url) window.location.assign(url);
+              }}
+            />
+          )}
+        </div>
+        <div className="sketch-gutter" aria-hidden="true" />
+        <div ref={leafHostRef} className="sketch-leaf-host" aria-hidden="true" />
+
+        <div className="sketch-side">
+          <button type="button" className="sketch-brand" data-track="navigation:brand" onClick={() => navigate("intro")}>{zhText(data.profile.name)}</button>
+          <div className="sketch-theme">{themePicker}</div>
+          <nav ref={navRef} className="sketch-tabs" aria-label="主要导航">
+            {visibleNavItems.map((item) => (
+              <button key={item.key} type="button" data-track={`navigation:${item.key}`} aria-current={activeTab === item.key ? "page" : undefined} onClick={() => navigate(item.key)}>{item.label}</button>
+            ))}
+            <button type="button" data-track="navigation:desk" onClick={(event) => requestDesk(event.currentTarget)}>3D桌面</button>
+          </nav>
+        </div>
       </main>
+      <footer className="sketch-footer">
+        备案号：<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">皖ICP备2026017545号</a>
+      </footer>
 
       {selectedWork && (
         <SketchWorkModal
@@ -346,15 +277,13 @@ export default function SketchSite(props: Props) {
   );
 }
 
-function MenuIcon() {
-  return <svg className="sketch-menu-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9 C 12 8.6, 20 9.3, 27 8.8" /><path d="M5.5 16.2 C 12 15.8, 19 16.4, 26 16" /><path d="M5 23.4 C 13 23, 20 23.6, 27 23.1" /></svg>;
-}
-
 function SketchPage(props: Props & {
   pageCopy: typeof defaultPageCopy;
   works: Work[];
   activeTab: SectionKey;
   navigate: (tab: SectionKey) => void;
+  journeyOpen: boolean;
+  onJourney: (open: boolean) => void;
   onSelectWork: (work: Work) => void;
   onSelectAiWork: (work: Work) => void;
   onSelectSlide: (deck: SlideDeck) => void;
@@ -362,89 +291,86 @@ function SketchPage(props: Props & {
   onCaseNavigate: (work: Work) => void;
 }) {
   const {
-    data, pageCopy, works, activeTab, visibleNavItems, navigate, onSelectWork, onSelectAiWork,
+    data, pageCopy, works, activeTab, navigate, journeyOpen, onJourney, onSelectWork, onSelectAiWork,
     onSelectSlide, onSelectTreasure, onCaseNavigate, renderFallbackPane,
     categoryLabel, isVideoWork, workCategories, renderPdfCover, zhText, sectionShown,
   } = props;
   const page = SKETCH_PAGES[activeTab];
-  const pageIndex = Math.max(0, visibleNavItems.findIndex((item) => item.key === activeTab));
   const title = page.title;
   const description = page.copy ? pageCopy[page.copy] : "";
 
   if (activeTab === "intro") {
-    const stats = [
-      {
-        ...defaultHomeStats.works,
-        value: data.profile.pageCopy?.homeStats?.works?.value || `${Math.max(10, data.works.length)}+`,
-        ...data.profile.pageCopy?.homeStats?.works,
-        icon: <Play size={28} />,
-      },
-      { ...defaultHomeStats.plays, ...data.profile.pageCopy?.homeStats?.plays, icon: <BarChart3 size={30} /> },
-      { ...defaultHomeStats.ai, ...data.profile.pageCopy?.homeStats?.ai, icon: <Sparkles size={29} /> },
-    ];
-    const skills = ["短视频运营", "内容策划", "AI工具应用", "原型图绘制", "数据分析", "文案写作"];
-    return (
-      <div className="sketch-intro">
-        <i className="sketch-sheet-anchor" aria-hidden="true" />
-        <section className="sketch-sheet">
-          <span className="sketch-tape sketch-sheet-tape" />
-          <p className="sketch-corner-note">Content<br />Creates<br />More Possibilities</p>
-          <PageKick number="01" title="关于我" sub="about me" squiggle />
-          <p className="sketch-lead">{zhText(data.profile.intro)}</p>
-          <div className="sketch-stats">
-            {stats.map((stat, index) => (
-              <Rough key={stat.label} shape="rect" seed={31 + index} className={`sketch-stat sketch-stat--${index + 1}`}>
-                <div className="sketch-stat-top"><strong>{stat.value}</strong><span className="sketch-doodle">{stat.icon}</span></div>
-                <p>{stat.label}</p><small>{stat.detail}</small>
-              </Rough>
-            ))}
-          </div>
-          <div className="sketch-subheading"><h3>技能标签</h3><span>skills</span></div>
-          <div className="sketch-skills">
-            {skills.map((skill, index) => (
-              <Rough key={skill} shape={(["underline", "ellipse", "box"] as const)[index % 3]} seed={91 + index} className="sketch-skill">{skill}</Rough>
-            ))}
-          </div>
-          <p className="sketch-keep">“Keep Creating” <b>→</b> “Keep Going”</p>
-        </section>
-
-        <i className="sketch-sheet-anchor" aria-hidden="true" />
-        <section className="sketch-sheet">
-          <span className="sketch-tape sketch-sheet-tape" />
-          <PageKick number="02" title="人生旅途" sub="life journey" />
-          <div className="sketch-timeline">
-            <svg className="sketch-spine" viewBox="0 0 28 400" preserveAspectRatio="none" aria-hidden="true"><path d="M14 2 C 10 36 20 55 14 82 S 9 126 15 152 S 19 205 13 230 S 9 286 15 312 S 19 365 14 398" /></svg>
-            {(data.experiences || []).map((experience, index) => (
-              <article className="sketch-entry" key={experience.id}>
-                <Rough shape="circle" seed={41 + index} fill={index === 0 ? "#7fdcbc" : undefined} className="sketch-entry-dot"><span /></Rough>
-                <Rough shape="rect" seed={71 + index} className="sketch-date">{zhText(experience.period)}</Rough>
-                <h3>{zhText(experience.role)}<small>@ {zhText(experience.company)}</small></h3>
+    const experiences = data.experiences || [];
+    if (journeyOpen) {
+      const skills = ["短视频运营", "内容策划", "AI工具应用", "原型图绘制", "数据分析", "文案写作"];
+      return (
+        <PageSheet title="人生旅途" action={<button type="button" className="sketch-more" onClick={() => onJourney(false)}><ArrowLeft size={16} /> 返回</button>}>
+          <div className="sketch-journey-full">
+            {experiences.map((experience) => (
+              <article key={experience.id}>
+                <em>{zhText(experience.period)}</em>
+                <h3>{zhText(experience.role)}<small>{zhText(experience.company)}</small></h3>
                 <p>{highlightNumbers(zhText(experience.desc))}</p>
               </article>
             ))}
           </div>
-        </section>
-
-        <i className="sketch-sheet-anchor" aria-hidden="true" />
-        <section className="sketch-sheet sketch-sheet--works">
-          <span className="sketch-tape sketch-sheet-tape" />
-          <PageKick number="03" title="我的作品" sub="my works">
-            <button type="button" className="sketch-more" data-track="home:all-works" onClick={() => navigate("works")}>查看全部作品 <ArrowRight size={17} /></button>
-          </PageKick>
-          <div className="sketch-strip">
-            {works.slice(0, 8).map((work, index) => (
-              <WorkCard key={`${work.id}-${index}`} work={work} index={index} categoryLabel={categoryLabel} isVideoWork={isVideoWork} onClick={() => onSelectWork(work)} compact />
+          <h2 className="sketch-title sketch-title--sub">技能标签</h2>
+          <div className="sketch-skills">
+            {skills.map((skill, index) => (
+              <Rough key={skill} shape={index % 2 ? "underline" : "ellipse"} seed={91 + index} stroke={index % 2 ? BLUE : undefined} className="sketch-skill">{skill}</Rough>
             ))}
           </div>
-        </section>
-      </div>
+        </PageSheet>
+      );
+    }
+    const homeStats = data.profile.pageCopy?.homeStats;
+    const stats = [
+      { ...defaultHomeStats.works, value: homeStats?.works?.value || `${Math.max(10, data.works.length)}+`, ...homeStats?.works },
+      { ...defaultHomeStats.plays, ...homeStats?.plays },
+      { ...defaultHomeStats.ai, ...homeStats?.ai },
+    ];
+    return (
+      <article className="sketch-sheet sketch-home">
+        <p className="sketch-intro-text">{zhText(data.profile.intro)}</p>
+        <div className="sketch-stats">
+          {stats.map((stat, index) => (
+            <div key={stat.label} title={stat.detail}>
+              {index === 1 ? <Rough shape="underline" seed={33} stroke={BLUE}><strong>{stat.value}</strong></Rough> : <strong>{stat.value}</strong>}
+              <span>{stat.label}</span>
+            </div>
+          ))}
+        </div>
+        <Rule />
+        <div className="sketch-heading">
+          <h2 className="sketch-title">人生旅途</h2>
+          <button type="button" className="sketch-more" onClick={() => onJourney(true)}>看全文 <ArrowRight size={16} /></button>
+        </div>
+        <div className="sketch-journey">
+          {experiences.slice(0, 3).map((experience) => (
+            <button type="button" key={experience.id} onClick={() => onJourney(true)}>
+              <em>{zhText(experience.period)}</em>
+              <span><b>{zhText(experience.role)}</b><small>{zhText(journeySummary(experience.desc))}</small></span>
+            </button>
+          ))}
+        </div>
+        <Rule />
+        <div className="sketch-heading">
+          <h2 className="sketch-title">我的作品</h2>
+          <button type="button" className="sketch-more" data-track="home:all-works" onClick={() => navigate("works")}>全部作品 <ArrowRight size={16} /></button>
+        </div>
+        <div className="sketch-works sketch-works--home">
+          {works.slice(0, 4).map((work, index) => (
+            <WorkCard key={`${work.id}-${index}`} work={work} index={index} categoryLabel={categoryLabel} isVideoWork={isVideoWork} onClick={() => onSelectWork(work)} compact />
+          ))}
+        </div>
+      </article>
     );
   }
 
   if (activeTab === "works" || activeTab === "ai") {
     const items = activeTab === "works" ? works : data.profile.pageCopy?.aiWorks || [];
     return (
-      <PageSheet number={String(pageIndex + 1).padStart(2, "0")} title={title} sub={page.sub} quote={activeTab === "works" ? pageCopy.works : pageCopy.aiZone}>
+      <PageSheet title={title} quote={activeTab === "works" ? pageCopy.works : pageCopy.aiZone}>
         <WorkListing
           key={activeTab}
           items={items}
@@ -462,7 +388,7 @@ function SketchPage(props: Props & {
   if (activeTab === "cases") {
     const items = data.profile.pageCopy?.caseWorks || defaultCaseWorks;
     return (
-      <PageSheet number={String(pageIndex + 1).padStart(2, "0")} title={title} sub={page.sub} quote={pageCopy.cases}>
+      <PageSheet title={title} quote={pageCopy.cases}>
         <WorkListing
           key={activeTab}
           items={items}
@@ -480,15 +406,12 @@ function SketchPage(props: Props & {
   if (activeTab === "slides") {
     const decks = (data.profile.pageCopy?.slideList || []).filter((deck) => deck.pdfUrl || deck.fileUrl);
     return (
-      <PageSheet number={String(pageIndex + 1).padStart(2, "0")} title={title} sub={page.sub} quote={pageCopy.slides}>
-        <div className="sketch-works sketch-works--slides">
+      <PageSheet title={title} quote={pageCopy.slides}>
+        <div className="sketch-slides">
           {decks.map((deck, index) => (
-            <button type="button" className="sketch-work-card sketch-slide-card" key={deck.id} onClick={() => onSelectSlide(deck)} data-track={`slides:play:${deck.id}`}>
-              <span className="sketch-tape sketch-card-tape" /><span className="sketch-clip" />
+            <button type="button" className="sketch-slide-card" key={deck.id} onClick={() => onSelectSlide(deck)} data-track={`slides:play:${deck.id}`}>
               <span className="sketch-card-media">{deck.cover ? <img src={deck.cover} alt="" /> : deck.pdfUrl ? renderPdfCover(deck.pdfUrl) : <FileText size={38} />}</span>
-              <span className="sketch-stamp">{deck.pdfUrl ? "PDF 演示" : "PPT 演示"}</span>
-              <strong>{zhText(deck.title || "")}</strong><small>{zhText(deck.description || "把思考整理成一页页演示。")}</small>
-              <span className="sketch-card-action">打开演示文稿 <ArrowRight size={14} /></span>
+              <span className="sketch-slide-copy"><strong>{zhText(deck.title || "")}</strong><small>{zhText(deck.description || "把思考整理成一页页演示。")}</small><span className="sketch-more">打开{deck.pdfUrl ? " PDF " : " PPT "}演示 <ArrowRight size={15} /></span></span>
             </button>
           ))}
           {!decks.length && <EmptyState title="暂无演示文稿" description="演示文稿将在发布后展示。" />}
@@ -501,7 +424,7 @@ function SketchPage(props: Props & {
     return (
       <TreasuresPage
         items={data.treasures || []}
-        pageNumber={String(pageIndex + 1).padStart(2, "0")}
+
         description={zhText(pageCopy.treasures)}
         onSelect={onSelectTreasure}
       />
@@ -509,39 +432,38 @@ function SketchPage(props: Props & {
   }
 
   if (activeTab === "contact") {
-    return <ContactPage data={data} number={String(pageIndex + 1).padStart(2, "0")} description={zhText(pageCopy.contact)} />;
+    return <ContactPage data={data} description={zhText(pageCopy.contact)} />;
   }
 
   if (activeTab === "toolbox") {
-    return <ToolboxPage number={String(pageIndex + 1).padStart(2, "0")} description={zhText(pageCopy.toolbox)} />;
+    return <ToolboxPage description={zhText(pageCopy.toolbox)} />;
   }
 
   return (
-    <PageSheet number={String(pageIndex + 1).padStart(2, "0")} title={title} sub={page.sub} quote={page.quote || description}>
+    <PageSheet title={title} quote={page.quote || description}>
       <div className="sketch-fallback">{sectionShown(activeTab) ? renderFallbackPane(activeTab) : <EmptyState title="栏目暂不可见" description="请在后台重新开启此栏目。" />}</div>
     </PageSheet>
   );
 }
 
-function PageKick({ number, title, sub, children, squiggle = false }: { number: string; title: string; sub: string; children?: ReactNode; squiggle?: boolean }) {
+function PageSheet({ title, quote, action, children }: { title: string; quote?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="sketch-kick">
-      <em>{number}</em><h2>{title}</h2><span>{sub}</span>
-      {squiggle && <svg className="sketch-squiggle" viewBox="0 0 120 12" aria-hidden="true"><path d="M2 7 C 12 2, 20 11, 30 6 S 48 2, 58 7 S 78 11, 88 5 S 108 3, 118 7" /></svg>}
-      {children}
-    </div>
-  );
-}
-
-function PageSheet({ number, title, sub, quote, children }: { number: string; title: string; sub: string; quote?: string; children: ReactNode }) {
-  return (
-    <article className="sketch-sheet sketch-sheet--solo">
-      <span className="sketch-tape sketch-sheet-tape" />
-      <PageKick number={number} title={title} sub={sub} />
-      {quote && <p className="sketch-lead sketch-page-copy">{quote}</p>}
+    <article className="sketch-sheet">
+      <div className="sketch-heading"><h1 className="sketch-title sketch-title--page">{title}</h1>{action}</div>
+      {quote && <p className="sketch-lead">{quote}</p>}
       {children}
     </article>
   );
+}
+
+function Rule() {
+  return <svg className="sketch-rule" viewBox="0 0 600 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4 C 120 1, 260 7, 400 3 S 560 5, 599 3" /><path d="M2 5 C 150 7, 300 3, 430 6 S 550 3, 598 5" /></svg>;
+}
+
+function journeySummary(text: string) {
+  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+  const facts = (line: string) => line.match(/\d+/g)?.length || 0;
+  return lines.reduce((best, line) => facts(line) > facts(best) ? line : best, lines[0] || "");
 }
 
 function EmptyState({ title, description }: { title: string; description: string }) {
@@ -594,7 +516,7 @@ function WorkListing({ items, categories, categoryLabel, isVideoWork, onSelect, 
               <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1} aria-label="上一页"><ChevronLeft size={18} /></button>
               {Array.from({ length: pageCount }, (_, index) => index + 1).map((value) => (
                 <button type="button" key={value} aria-current={page === value ? "page" : undefined} onClick={() => setPage(value)}>
-                {page === value ? <Rough shape="circle" seed={401 + value} stroke="#d9534a">{value}</Rough> : value}
+                {page === value ? <Rough shape="circle" seed={401 + value} stroke={BLUE}>{value}</Rough> : value}
                 </button>
               ))}
               <button type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page >= pageCount} aria-label="下一页"><ChevronRight size={18} /></button>
@@ -618,47 +540,44 @@ function WorkCard({ work, index, categoryLabel, isVideoWork, onClick, compact = 
   const image = work.images?.[0];
   return (
     <button type="button" className={`sketch-work-card${compact ? " sketch-work-card--compact" : ""}`} onClick={onClick} data-track={`works:open:${work.id}`} data-index={index} aria-label={`查看${work.title}`}>
-      <span className="sketch-tape sketch-card-tape" />
       <span className="sketch-card-media">
         {image ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="sketch-card-empty"><Image size={30} /></span>}
         {isVideoWork(work) && <span className="sketch-play-mark"><Play size={20} fill="currentColor" /></span>}
       </span>
-      <span className="sketch-stamp">{categoryLabel(work.category)}</span>
       <strong>{work.title}</strong>
-      {!compact && <small>{work.description}</small>}
-      <span className="sketch-card-action">{isVideoWork(work) ? "播放视频" : "查看项目"} <ArrowRight size={14} /></span>
+      {!compact && <small>{categoryLabel(work.category)}{work.description ? ` · ${work.description}` : ""}</small>}
     </button>
   );
 }
 
-function TreasuresPage({ items, pageNumber, description, onSelect }: { items: TreasureItem[]; pageNumber: string; description: string; onSelect: (index: number) => void }) {
+function TreasuresPage({ items, description, onSelect }: { items: TreasureItem[]; description: string; onSelect: (index: number) => void }) {
   const [page, setPage] = useState(1);
   const pageCount = Math.max(1, Math.ceil(items.length / 6));
   const visible = items.slice((page - 1) * 6, page * 6);
   useEffect(() => setPage(1), [items]);
   return (
-    <PageSheet number={pageNumber} title="我的珍藏" sub="treasures" quote={description}>
+    <PageSheet title="我的珍藏" quote={description}>
       <div className="sketch-treasure-wall">
         {visible.map((item, index) => (
           <button type="button" className="sketch-treasure-card" key={item.id} onClick={() => onSelect((page - 1) * 6 + index)} aria-label={`打开珍藏图片 ${index + 1}`}>
-            <span className="sketch-tape sketch-card-tape" /><img src={item.imageUrl} alt={`珍藏图片 ${index + 1}`} loading="lazy" referrerPolicy="no-referrer" /><span className="sketch-photo-caption">留住这一刻</span>
+            <img src={item.imageUrl} alt={`珍藏图片 ${index + 1}`} loading="lazy" referrerPolicy="no-referrer" />
           </button>
         ))}
       </div>
-      {pageCount > 1 && <nav className="sketch-pagination" aria-label="珍藏分页"><button type="button" onClick={() => setPage((n) => Math.max(1, n - 1))} disabled={page <= 1} aria-label="上一页"><ChevronLeft size={18} /></button>{Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => <button type="button" key={n} aria-current={page === n ? "page" : undefined} onClick={() => setPage(n)}>{page === n ? <Rough shape="circle" seed={601 + n} stroke="#d9534a">{n}</Rough> : n}</button>)}<button type="button" onClick={() => setPage((n) => Math.min(pageCount, n + 1))} disabled={page >= pageCount} aria-label="下一页"><ChevronRight size={18} /></button></nav>}
+      {pageCount > 1 && <nav className="sketch-pagination" aria-label="珍藏分页"><button type="button" onClick={() => setPage((n) => Math.max(1, n - 1))} disabled={page <= 1} aria-label="上一页"><ChevronLeft size={18} /></button>{Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => <button type="button" key={n} aria-current={page === n ? "page" : undefined} onClick={() => setPage(n)}>{page === n ? <Rough shape="circle" seed={601 + n} stroke={BLUE}>{n}</Rough> : n}</button>)}<button type="button" onClick={() => setPage((n) => Math.min(pageCount, n + 1))} disabled={page >= pageCount} aria-label="下一页"><ChevronRight size={18} /></button></nav>}
       {!items.length && <EmptyState title="暂无珍藏" description="珍藏图片将在发布后展示。" />}
     </PageSheet>
   );
 }
 
-function ContactPage({ data, number, description }: { data: PortfolioData; number: string; description: string }) {
+function ContactPage({ data, description }: { data: PortfolioData; description: string }) {
   const [copied, setCopied] = useState("");
   const fields = [
-    { key: "wechat", label: "微信", english: "WeChat", value: data.contact?.wechat, stamp: "微" },
-    { key: "qq", label: "QQ", english: "QQ", value: data.contact?.qq, stamp: "Q" },
-    { key: "email", label: "电子邮箱", english: "Email", value: data.contact?.email, stamp: "信" },
-    { key: "phone", label: "手机号码", english: "Phone", value: data.contact?.phone, stamp: "话" },
-    { key: "github", label: "GitHub", english: "GitHub", value: data.contact?.github, stamp: "码" },
+    { key: "wechat", label: "微信", value: data.contact?.wechat },
+    { key: "qq", label: "QQ", value: data.contact?.qq },
+    { key: "email", label: "电子邮箱", value: data.contact?.email },
+    { key: "phone", label: "手机号码", value: data.contact?.phone },
+    { key: "github", label: "GitHub", value: data.contact?.github },
   ].filter((field) => Boolean(field.value));
   const copy = async (key: string, value: string) => {
     try {
@@ -677,35 +596,29 @@ function ContactPage({ data, number, description }: { data: PortfolioData; numbe
     window.setTimeout(() => setCopied((current) => current === key ? "" : current), 1400);
   };
   return (
-    <PageSheet number={number} title="联系方式" sub="contact" quote={description}>
+    <PageSheet title="联系方式" quote={description}>
       <div className="sketch-letters">
-        {fields.map((field, index) => {
+        {fields.map((field) => {
           const value = String(field.value || "");
           const github = field.key === "github";
           const href = github ? (value.startsWith("http") ? value : `https://${value}`) : undefined;
-          const content = <><span className="sketch-postage">{field.stamp}</span><strong>{field.label}</strong><small>{field.english}</small><span className="sketch-contact-value">{copied === field.key ? "已复制" : value}</span><span className="sketch-contact-hint">{github ? "打开链接 ↗" : copied === field.key ? "已复制" : "点击复制"}</span></>;
-          return (
-            <Rough key={field.key} shape="rect" seed={801 + index} className={`sketch-letter-frame sketch-letter-frame--${index % 2}`}>
-              {github
-                ? <a className="sketch-letter" href={href} target="_blank" rel="noopener noreferrer">{content}</a>
-                : <button type="button" className="sketch-letter" onClick={() => void copy(field.key, value)}>{content}</button>}
-            </Rough>
-          );
+          const content = <><strong>{field.label}</strong><span>{github ? value.replace(/^https?:\/\/|\/$/g, "") : value}</span><small>{github ? "打开链接 ↗" : copied === field.key ? "已复制" : "点击复制"}</small></>;
+          return github
+            ? <a key={field.key} className="sketch-letter" href={href} target="_blank" rel="noopener noreferrer">{content}</a>
+            : <button key={field.key} type="button" className="sketch-letter" onClick={() => void copy(field.key, value)}>{content}</button>;
         })}
       </div>
     </PageSheet>
   );
 }
 
-function ToolboxPage({ number, description }: { number: string; description: string }) {
+function ToolboxPage({ description }: { description: string }) {
   const [category, setCategory] = useState("全部工具");
   const [query, setQuery] = useState("");
   const filtered = toolboxApps.filter((app) => (category === "全部工具" || app.category === category)
     && `${app.name}${app.description}${app.tags.join("")}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <PageSheet number={number} title="工具箱" sub="toolbox">
-      <h2 className="sketch-toolbox-title"><span className="sketch-highlight">我的工具箱。</span></h2>
-      <p className="sketch-lead sketch-page-copy">{description} <span className="sketch-sticky">持续更新</span></p>
+    <PageSheet title="工具箱" quote={description}>
       <div className="sketch-tool-toolbar">
         <div className="sketch-tool-tabs" role="group" aria-label="工具分类">
           {["全部工具", "媒体处理", "创作辅助"].map((item, index) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}><Rough shape="pill" seed={501 + index} className="sketch-tool-chip">{item}{item === "全部工具" ? ` ${toolboxApps.length}` : ""}</Rough></button>)}
@@ -714,7 +627,7 @@ function ToolboxPage({ number, description }: { number: string; description: str
           <label className="sketch-tool-search"><Search size={17} /><input placeholder="搜索工具…" aria-label="搜索工具" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         </Rough>
       </div>
-      <div className="sketch-subheading"><h3>精选应用</h3><span>推荐</span><small>把常用的工具放在这里</small></div>
+      <h2 className="sketch-title sketch-title--sub">精选应用</h2>
       {filtered.length ? (
         <>
           <div className="sketch-tool-grid">
@@ -729,7 +642,7 @@ function ToolboxPage({ number, description }: { number: string; description: str
               </Rough>
             )}
           </div>
-          <div className="sketch-subheading"><h3>探索工具能力</h3><small>一个工具，多种可能</small></div>
+          <h2 className="sketch-title sketch-title--sub">探索工具能力</h2>
           <div className="sketch-tool-grid sketch-tool-grid--capabilities">
             {toolboxCapabilities.map((item, index) => (
               <Rough key={item.name} shape="rect" seed={1001 + index} className="sketch-tool-card-frame">
@@ -741,12 +654,6 @@ function ToolboxPage({ number, description }: { number: string; description: str
       ) : (
         <div className="sketch-tool-empty"><Search size={26} /><h3>这里还没有匹配的工具</h3><p>换个关键词，或回到全部工具看看。</p><button type="button" onClick={() => { setQuery(""); setCategory("全部工具"); }}>查看全部工具 <ChevronRight size={15} /></button></div>
       )}
-      <ol className="sketch-steps">{[
-        ["01", "发现工具", "找到适合的创作工具"],
-        ["02", "打开应用", "进入工作台预览"],
-        ["03", "开始创作", "把灵感变成作品"],
-      ].map(([n, title, text], index) => <li key={n}><Rough shape="underline" seed={1201 + index} className="sketch-step-frame"><span className="sketch-step-content"><em>{n}</em><strong>{title}</strong><small>{text}</small></span></Rough></li>)}</ol>
-      <footer className="sketch-tool-foot"><span>独立开发，持续打磨</span><span>好用的工具，让想法走得更远。</span></footer>
     </PageSheet>
   );
 }
@@ -893,7 +800,6 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
   }, [queueOpen]);
 
   return (
-    <Rough shape="rect" seed={12} className="sketch-cassette-outline">
     <div ref={playerRef} className={`sketch-cassette${playing ? " playing" : " paused"}`}>
       <audio
         ref={audioRef}
@@ -907,7 +813,6 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
         onTimeUpdate={(event) => { setCurrentTime(event.currentTarget.currentTime || 0); setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0); }}
         onDurationChange={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
       />
-      <div className="sketch-reels"><i /><i /></div>
       <div className="sketch-cassette-main">
         <div className="sketch-track-meta"><strong>{zhText(currentTrack?.title || "") || "暂无音乐"}</strong><small>{currentTrack ? zhText(currentTrack.artist || "") || "未知作者" : "请在后台上传音频"}</small></div>
         {blocked && <button type="button" className="sketch-autoplay-hint" onClick={() => void togglePlay()}>浏览器限制自动播放，点击继续</button>}
@@ -923,7 +828,7 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
       </div>
       <div className="sketch-cassette-controls">
         <button type="button" data-track="music:previous" aria-label="上一首" disabled={playlist.length <= 1} onClick={() => playIndex(trackIndex - 1)}><SkipBack size={15} /></button>
-        <button type="button" data-track="music:toggle" aria-label={playing ? "暂停音乐" : "播放音乐"} disabled={!currentTrack} onClick={() => void togglePlay()}><Rough shape="circle" seed={2} className="sketch-cassette-play">{playing ? <Pause size={18} /> : <Play size={18} />}</Rough></button>
+        <button type="button" data-track="music:toggle" aria-label={playing ? "暂停音乐" : "播放音乐"} disabled={!currentTrack} onClick={() => void togglePlay()}>{playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}</button>
         <button type="button" data-track="music:next" aria-label="下一首" disabled={playlist.length <= 1} onClick={() => playIndex(trackIndex + 1)}><SkipForward size={15} /></button>
         <button ref={queueButtonRef} type="button" data-track="music:queue" aria-label="音乐列表" aria-expanded={queueOpen} onClick={() => setQueueOpen((open) => !open)}><Headphones size={16} /></button>
       </div>
@@ -938,7 +843,6 @@ function Cassette({ tracks, autoplay, onAutoplaySettled, zhText }: { tracks: Mus
         {!playlist.length && <p className="sketch-playlist-empty">暂无音乐</p>}
       </div>}
     </div>
-    </Rough>
   );
 }
 

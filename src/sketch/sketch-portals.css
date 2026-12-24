@@ -28,12 +28,12 @@ html[data-site-theme="sketch"] .sketch-notebook {
   max-height: 90vh;
   overflow-y: auto;
   padding: 30px 34px 30px 64px;
-  background-color: #fdfbf6;
+  background-color: #fff;
   background-image:
     repeating-linear-gradient(transparent 0 31px, #d7e1ea 31px 32px),
-    linear-gradient(90deg, transparent 46px, #e9a39b 46px 47.5px, transparent 47.5px);
+    linear-gradient(90deg, transparent 46px, #a9bfe9 46px 47.5px, transparent 47.5px);
   box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
-  transform: rotate(-.6deg);
+  transform: none;
   animation: sketch-notebook-drop .35s cubic-bezier(.2, .8, .3, 1.15);
 }
 
@@ -68,7 +68,7 @@ html[data-site-theme="sketch"] .sketch-modal-close {
   width: 44px;
   height: 44px;
   place-items: center;
-  color: #d9534a;
+  color: #1f55c9;
 }
 
 html[data-site-theme="sketch"] .sketch-modal-media-column {
@@ -102,7 +102,7 @@ html[data-site-theme="sketch"] .sketch-modal-no-image {
   aspect-ratio: 16 / 9;
   object-fit: contain;
   border: 8px solid #fff;
-  background: #ebe4d4;
+  background: #e9edf1;
   box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
   transform: rotate(-1.2deg);
 }
@@ -126,11 +126,11 @@ html[data-site-theme="sketch"] .sketch-modal-thumbnails {
 html[data-site-theme="sketch"] .sketch-modal-thumbnails button {
   overflow: hidden;
   border: 2px solid transparent;
-  background: #ebe4d4;
+  background: #e9edf1;
 }
 
 html[data-site-theme="sketch"] .sketch-modal-thumbnails button[aria-current="true"] {
-  border-color: #d9534a;
+  border-color: #1f55c9;
 }
 
 html[data-site-theme="sketch"] .sketch-modal-thumbnails img {
@@ -200,7 +200,7 @@ html[data-site-theme="sketch"] .sketch-modal-tags > div {
 html[data-site-theme="sketch"] .sketch-modal-chip {
   padding: 3px 10px;
   border: 1px solid #77736a;
-  background: rgba(127, 220, 188, .3);
+  background: rgba(31, 85, 201, .12);
   color: #22302c;
   font-size: 13px;
 }
@@ -224,15 +224,15 @@ html[data-site-theme="sketch"] .sketch-modal-action {
   min-height: 32px;
   padding: 5px 10px;
   border: 1px solid #77736a;
-  background: #f3eee3;
+  background: #f4f6f8;
   color: #22302c;
   font-size: 13px;
   text-decoration: none;
 }
 
 html[data-site-theme="sketch"] .sketch-modal-action:hover {
-  border-color: #d9534a;
-  background: rgba(127, 220, 188, .45);
+  border-color: #1f55c9;
+  background: rgba(31, 85, 201, .12);
 }
 
 html[data-site-theme="sketch"] .sketch-attachment {
@@ -274,7 +274,7 @@ html[data-site-theme="sketch"] .sketch-lightbox-photo {
   max-height: 86vh;
   margin: 0;
   padding: 14px 14px 42px;
-  background: #fdfbf6;
+  background: #fff;
   box-shadow: 0 18px 55px rgba(0, 0, 0, .35);
   transform: rotate(-.8deg);
 }
@@ -303,14 +303,14 @@ html[data-site-theme="sketch"] .sketch-lightbox-arrow {
   width: 48px;
   height: 48px;
   place-items: center;
-  color: #fdfbf6;
+  color: #fff;
 }
 
 html[data-site-theme="sketch"] .sketch-lightbox .sketch-modal-close {
   position: fixed;
   top: 16px;
   right: 16px;
-  color: #fdfbf6;
+  color: #fff;
 }
 
 html[data-site-theme="sketch"] .shiba-assistant__panel,
@@ -332,13 +332,13 @@ html[data-site-theme="sketch"] .shiba-assistant__composer {
 
 html[data-site-theme="sketch"] .shiba-assistant__bubble {
   border: 1px solid #cfc6b2 !important;
-  background: #f3eee3 !important;
+  background: #f4f6f8 !important;
   color: #22302c !important;
 }
 
 html[data-site-theme="sketch"] .shiba-assistant__message[data-role="user"] .shiba-assistant__bubble,
 html[data-site-theme="sketch"] .shiba-assistant__composer button {
-  background: #7fdcbc !important;
+  background: #cfdcf7 !important;
   color: #14231f !important;
 }
 
@@ -355,7 +355,7 @@ html[data-site-theme="sketch"] .shiba-assistant__composer input {
 
 html[data-site-theme="sketch"] .slide-player {
   border-color: #cfc6b2 !important;
-  background: #f3eee3 !important;
+  background: #f4f6f8 !important;
   color: #22302c !important;
 }
 
@@ -372,12 +372,12 @@ html[data-site-theme="sketch"] .slide-player :is(h1, h2, h3, p, span, a, button,
 
 html[data-site-theme="sketch"] .slide-player :is(.slide-player__btn, .slide-player__select) {
   border-color: #cfc6b2 !important;
-  background: #f3eee3 !important;
+  background: #f4f6f8 !important;
   color: #22302c !important;
 }
 
 html[data-site-theme="sketch"] .slide-player__stage {
-  background: #ebe4d4 !important;
+  background: #e9edf1 !important;
 }
 
 html[data-site-theme="sketch"] .slide-player__progress {
@@ -385,13 +385,13 @@ html[data-site-theme="sketch"] .slide-player__progress {
 }
 
 html[data-site-theme="sketch"] .slide-player__progress i {
-  background: #d9534a !important;
+  background: #1f55c9 !important;
 }
 
 html[data-site-theme="sketch"] .notes-dialog,
 html[data-site-theme="sketch"] .notes-reader {
   border-color: #cfc6b2 !important;
-  background: #f3eee3 !important;
+  background: #f4f6f8 !important;
   color: #22302c !important;
 }
 
@@ -411,7 +411,7 @@ html[data-site-theme="sketch"] .notes-reader :is(h2, p, span, button, select, su
 
 html[data-site-theme="sketch"] .notes-reader :is(button, summary) {
   border-color: #cfc6b2 !important;
-  background: #f3eee3 !important;
+  background: #f4f6f8 !important;
 }
 
 html[data-site-theme="sketch"] .notes-reader .notes-menu {
@@ -426,15 +426,15 @@ html[data-site-theme="sketch"] .notes-reader .notes-menu :is(button, a, small) {
 }
 
 html[data-site-theme="sketch"] .notes-reader .notes-menu :is(button, a):hover {
-  background: #ebe4d4 !important;
+  background: #e9edf1 !important;
 }
 
 html[data-site-theme="sketch"] .notes-reader :is(button, a, summary):focus-visible {
-  outline-color: #d9534a !important;
+  outline-color: #1f55c9 !important;
 }
 
 html[data-site-theme="sketch"] .notes-reader .notes-image-scroll {
-  background: #ebe4d4 !important;
+  background: #e9edf1 !important;
 }
 
 html[data-site-theme="sketch"] .notes-reader .notes-zoom-select {
@@ -453,7 +453,7 @@ html[data-site-theme="sketch"] .notes-reader .notes-image-scroll img {
   border: 0 !important;
   outline: 1px solid #cfc6b2;
   outline-offset: 0;
-  box-shadow: 0 0 0 6px #fdfbf6, 0 2px 12px rgba(34, 48, 44, .16);
+  box-shadow: 0 0 0 6px #fff, 0 2px 12px rgba(34, 48, 44, .16);
 }
 
 html[data-site-theme="sketch"] .sketch-poem-preview {
@@ -462,7 +462,7 @@ html[data-site-theme="sketch"] .sketch-poem-preview {
 
 html[data-site-theme="sketch"] .sketch-poem-preview .sketch-poem-sheet {
   border-color: #cfc6b2 !important;
-  background: #fdfbf6 !important;
+  background: #fff !important;
   color: #22302c !important;
   box-shadow: 0 16px 40px rgba(34, 48, 44, .2);
 }
@@ -481,16 +481,16 @@ html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > 
 
 html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > div:nth-child(2) > div:nth-child(2) {
   border-color: #cfc6b2 !important;
-  background-color: #fdfbf6 !important;
+  background-color: #fff !important;
   background-image:
     repeating-linear-gradient(transparent 0 31px, #d7e1ea 31px 32px),
-    linear-gradient(90deg, transparent 46px, #e9a39b 46px 47.5px, transparent 47.5px) !important;
+    linear-gradient(90deg, transparent 46px, #a9bfe9 46px 47.5px, transparent 47.5px) !important;
   color: #22302c !important;
 }
 
 html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > div:nth-child(2) > div:nth-child(2) > div:first-child {
   border-color: #cfc6b2 !important;
-  background: #ebe4d4 !important;
+  background: #e9edf1 !important;
 }
 
 html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] :is(span, p, button) {
@@ -499,7 +499,7 @@ html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] :i
 
 html[data-site-theme="sketch"] [role="dialog"][aria-label^="诗签预览："] > div:nth-child(2) > div:nth-child(2) img {
   border: 6px solid #fff;
-  background: #ebe4d4;
+  background: #e9edf1;
   box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
 }
 
@@ -513,7 +513,7 @@ html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] > button:f
 
 html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] > div:nth-child(2) {
   border-color: #cfc6b2 !important;
-  background: #f3eee3 !important;
+  background: #f4f6f8 !important;
 }
 
 html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] > div:nth-child(2) > header {
@@ -528,7 +528,7 @@ html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] :is(span, 
 
 html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] :is(button, a) {
   border-color: #cfc6b2 !important;
-  background: #f3eee3 !important;
+  background: #f4f6f8 !important;
 }
 
 html[data-site-theme="sketch"] [role="dialog"][aria-label^="预览 "] iframe {
@@ -555,7 +555,7 @@ html[data-site-theme="sketch"] button[aria-label="关闭大图"] + div > div:fir
 
 html[data-site-theme="sketch"] img[class*="max-h-[70vh]"] {
   border: 8px solid #fff !important;
-  background: #ebe4d4;
+  background: #e9edf1;
   box-shadow: 0 8px 24px rgba(34, 48, 44, .24);
 }
 
@@ -565,25 +565,25 @@ html[data-site-theme="sketch"] button[aria-label="关闭大图"] + div > div:las
 }
 
 html[data-site-theme="sketch"] button[aria-label="关闭大图"] + div > div:last-child button[class*="border-emerald-400"] {
-  border-color: #d9534a !important;
+  border-color: #1f55c9 !important;
 }
 
 html[data-site-theme="sketch"] .shiba-assistant__launcher {
   border: 2px solid #cfc6b2 !important;
-  background: #7fdcbc !important;
+  background: #cfdcf7 !important;
   box-shadow: 0 4px 12px rgba(34, 48, 44, .2) !important;
 }
 
 html[data-site-theme="sketch"] .shiba-assistant__suggestions button,
 html[data-site-theme="sketch"] .shiba-assistant__menu button {
   border-color: #cfc6b2 !important;
-  background: #f3eee3 !important;
+  background: #f4f6f8 !important;
   color: #22302c !important;
 }
 
 html[data-site-theme="sketch"] .shiba-assistant__suggestions button:hover,
 html[data-site-theme="sketch"] .shiba-assistant__menu button:hover {
-  background: rgba(127, 220, 188, .4) !important;
+  background: rgba(31, 85, 201, .12) !important;
 }
 
 @media (max-width: 720px) {
