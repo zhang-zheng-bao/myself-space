@@ -191,10 +191,16 @@
   pointer-events: none;
 }
 
-.sketch-leaf-host { position: absolute; inset: 0 0 0 50%; z-index: 2; overflow: hidden; perspective: 3600px; perspective-origin: 0 50%; pointer-events: none; }
-.sketch-leaf { position: absolute; inset: 0; transform-origin: 0 50%; }
-.sketch-leaf > i { position: absolute; inset: 0; background: linear-gradient(90deg, #1c2a3180, #1c2a3126); }
-.sketch-leaf-host .sketch-page { position: absolute; inset: 0; box-shadow: none; }
+.sketch-leaf-host { --spine: 50%; position: absolute; inset: 0; z-index: 2; overflow-x: clip; perspective: 5200px; pointer-events: none; }
+.sketch-leaf,
+.sketch-leaf-host > .sketch-page { position: absolute; inset: 0 0 0 var(--spine); }
+.sketch-leaf { transform-origin: 0 50%; transform-style: preserve-3d; }
+.sketch-leaf-face { position: absolute; inset: 0; background: var(--page); backface-visibility: hidden; }
+.sketch-leaf-face > .sketch-page { position: absolute; inset: 0; box-shadow: none; }
+.sketch-leaf-face > i { position: absolute; inset: 0; background: linear-gradient(90deg, #1c2a3180, #1c2a3126); }
+.sketch-leaf-back { background: #f6f7f7; box-shadow: 0 0 2em #1c2a3155; transform: rotateY(180deg); }
+.sketch-leaf-back > .sketch-page { background: none; filter: grayscale(.7) blur(.6px); opacity: .2; transform: scaleX(-1); }
+.sketch-leaf-back > i { background: linear-gradient(270deg, #1c2a3180, #1c2a3126); }
 
 /* 书边标签 */
 .sketch-side {
@@ -357,7 +363,7 @@ a.sketch-tool-card:hover { background: var(--tint); }
 @media (min-width: 821px) and (max-width: 1180px) {
   .sketch-book { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); }
   .sketch-gutter { left: 44.45%; }
-  .sketch-leaf-host { left: 44.45%; }
+  .sketch-leaf-host { --spine: 44.45%; }
   .sketch-dog-note { display: none; }
 }
 

@@ -127,7 +127,7 @@ export default function SketchSite(props: Props) {
     [data.profile.pageCopy?.poemList, poemToWork],
   );
   const activeIndex = Math.max(0, visibleNavItems.findIndex((item) => item.key === activeTab));
-  // 桌面端翻页只在右页内进行：往后翻时旧页转到书脊收掉，往前翻时新页从书脊转回来，左页始终不被挡。
+  // 桌面端翻页：整张纸绕书脊翻到左边，纸背透出正面的反字，落下时淡出露回左页视频；往前翻是同一过程倒放。
   const turnPage = useCallback((forward: boolean, apply: () => void) => {
     // 翻页途中再点别的标签：立刻翻完，再翻新的。
     finishTurn.current?.();
@@ -142,19 +142,29 @@ export default function SketchSite(props: Props) {
     }
     const old = page.cloneNode(true) as HTMLElement;
     flushSync(apply);
+    const sheet = forward ? old : page.cloneNode(true) as HTMLElement;
+    const face = (name: string, content: HTMLElement) => {
+      const element = document.createElement("div");
+      element.className = `sketch-leaf-face ${name}`;
+      element.append(content, document.createElement("i"));
+      return element;
+    };
+    const front = face("sketch-leaf-front", sheet);
+    const back = face("sketch-leaf-back", sheet.cloneNode(true) as HTMLElement);
     const leaf = document.createElement("div");
     leaf.className = "sketch-leaf";
-    const shade = document.createElement("i");
-    leaf.append(forward ? old : page.cloneNode(true), shade);
+    leaf.append(front, back);
     host.replaceChildren(...(forward ? [leaf] : [old, leaf]));
     const timing: KeyframeAnimationOptions = {
-      duration: 420,
-      easing: "cubic-bezier(.3,.3,.7,.8)",
+      duration: 760,
+      easing: "cubic-bezier(.4,.1,.4,.95)",
       direction: forward ? "normal" : "reverse",
       fill: "both",
     };
-    shade.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-    const animation = leaf.animate([{ transform: "none" }, { transform: "rotateY(-90deg)" }], timing);
+    front.lastElementChild?.animate([{ opacity: 0 }, { opacity: 1, offset: .5 }, { opacity: 1 }], timing);
+    back.lastElementChild?.animate([{ opacity: 1 }, { opacity: 1, offset: .5 }, { opacity: 0 }], timing);
+    back.animate([{ opacity: 1 }, { opacity: 1, offset: .66 }, { opacity: 0 }], timing);
+    const animation = leaf.animate([{ transform: "none" }, { transform: "rotateY(-180deg)" }], timing);
     const done = () => {
       if (finishTurn.current !== done) return;
       finishTurn.current = null;
