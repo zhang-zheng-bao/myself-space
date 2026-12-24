@@ -128,7 +128,7 @@ export default function SketchSite(props: Props) {
   );
   const activeIndex = Math.max(0, visibleNavItems.findIndex((item) => item.key === activeTab));
   const counter = activeTab === "intro"
-    ? `${String(activeSheet + 1).padStart(2, "0")} / 04`
+    ? `${String(activeSheet + 1).padStart(2, "0")} / 03`
     : `${String(activeIndex + 1).padStart(2, "0")} / ${String(visibleNavItems.length).padStart(2, "0")}`;
   const contactVisible = visibleNavItems.some((item) => item.key === "contact");
 
@@ -164,16 +164,23 @@ export default function SketchSite(props: Props) {
     const anchors = Array.from(panel.querySelectorAll(".sketch-sheet-anchor")) as HTMLElement[];
     if (!sheets.length || sheets.length !== anchors.length) return;
 
-    const mobile = window.matchMedia("(max-width: 820px)").matches;
-    const viewportHeight = mobile ? window.innerHeight : panel.clientHeight;
-    const base = (mobile ? 68 : 92) - (mobile ? 0 : panel.getBoundingClientRect().top);
-    sheets.forEach((sheet, index) => {
-      const top = Math.min(base + index * 8, viewportHeight - sheet.offsetHeight - 18);
-      sheet.style.top = `${top}px`;
-      sheet.dataset.top = String(top);
-    });
-    const last = sheets[sheets.length - 1];
-    last.style.marginBottom = `${Math.max(0, viewportHeight - last.offsetHeight - Number(last.dataset.top || 0) - 40)}px`;
+    const mobileQuery = window.matchMedia("(max-width: 820px)");
+    const mobile = mobileQuery.matches;
+    // 桌面端纸张在右侧面板里滚动，吸顶位置相对面板；手机端相对窗口。
+    const layoutSheets = () => {
+      const viewportHeight = mobileQuery.matches ? window.innerHeight : panel.clientHeight;
+      const base = mobileQuery.matches ? 68 : 14;
+      sheets.forEach((sheet, index) => {
+        const top = Math.min(base + index * 8, viewportHeight - sheet.offsetHeight - 18);
+        sheet.style.top = `${top}px`;
+        sheet.dataset.top = String(top);
+      });
+      const last = sheets[sheets.length - 1];
+      const rest = viewportHeight - last.offsetHeight;
+      // 用容器末尾的占位补高，外边距会挡住最后一张纸吸顶。
+      last.parentElement?.style.setProperty("--tail", `${Math.max(0, rest - (mobileQuery.matches ? Number(last.dataset.top || 0) + 40 : 0))}px`);
+    };
+    layoutSheets();
 
     const update = () => {
       const panelRect = mobile ? null : panel.getBoundingClientRect();
@@ -187,7 +194,8 @@ export default function SketchSite(props: Props) {
         let progress = 0;
         if (next) {
           const nextTop = mobile ? next.getBoundingClientRect().top : next.getBoundingClientRect().top - (panelRect?.top || 0);
-          progress = clamp((vh - nextTop) / (vh - Number(sheet.dataset.top || 0)), 0, 1);
+          const covered = Number(sheet.dataset.top || 0) + sheet.offsetHeight - nextTop;
+          progress = clamp(covered / Math.min(sheet.offsetHeight, vh), 0, 1);
         }
         sheet.style.setProperty("--p", progress.toFixed(3));
       });
@@ -196,16 +204,10 @@ export default function SketchSite(props: Props) {
 
     update();
     const onResize = () => {
-      const height = window.matchMedia("(max-width: 820px)").matches ? window.innerHeight : panel.clientHeight;
-      sheets.forEach((sheet, index) => {
-        const top = Math.min(window.matchMedia("(max-width: 820px)").matches ? 68 + index * 8 : 92 + index * 8, height - sheet.offsetHeight - 18);
-        sheet.style.top = `${top}px`;
-        sheet.dataset.top = String(top);
-      });
+      layoutSheets();
       update();
     };
     const onScroll = () => update();
-    const mobileQuery = window.matchMedia("(max-width: 820px)");
     if (mobileQuery.matches) window.addEventListener("scroll", onScroll, { passive: true });
     else panel.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
@@ -263,11 +265,11 @@ export default function SketchSite(props: Props) {
             <div className="sketch-hero-media">{heroMedia}</div>
             <figcaption>我和小柴 · 2026</figcaption>
           </figure>
-          <div className="sketch-hero-note" aria-label="它会说话，右下角找它">
-            <span>它会说话，<br />右下角找它</span>
-            <svg viewBox="0 0 70 40" aria-hidden="true"><path d="M64 4 C 52 14, 36 26, 10 31" /><path d="M18 22 C 14 26, 11 29, 9.5 31.5 C 14 32.5, 18 33, 22 35" /></svg>
-          </div>
           <div className="sketch-hero-copy">
+            <div className="sketch-hero-note" aria-label="它会说话，右下角找它">
+              <span>它会说话，<br />右下角找它</span>
+              <svg viewBox="0 0 70 40" aria-hidden="true"><path d="M64 4 C 52 14, 36 26, 10 31" /><path d="M18 22 C 14 26, 11 29, 9.5 31.5 C 14 32.5, 18 33, 22 35" /></svg>
+            </div>
             <span className="sketch-kicker">create · share · a better tomorrow</span>
             <h1><span className="sketch-highlight">{zhText(data.profile.name)}</span></h1>
             {data.profile.tagline ? <p className="sketch-tagline">{zhText(data.profile.tagline)}</p> : null}
@@ -308,11 +310,11 @@ export default function SketchSite(props: Props) {
               />
             )}
           </div>
-          <footer className="sketch-footer">
-            备案号：
-            <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">皖ICP备2026017545号</a>
-          </footer>
         </section>
+        <footer className="sketch-footer">
+          备案号：
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">皖ICP备2026017545号</a>
+        </footer>
       </main>
 
       {selectedWork && (
@@ -397,6 +399,13 @@ function SketchPage(props: Props & {
               </Rough>
             ))}
           </div>
+          <div className="sketch-subheading"><h3>技能标签</h3><span>skills</span></div>
+          <div className="sketch-skills">
+            {skills.map((skill, index) => (
+              <Rough key={skill} shape={(["underline", "ellipse", "box"] as const)[index % 3]} seed={91 + index} className="sketch-skill">{skill}</Rough>
+            ))}
+          </div>
+          <p className="sketch-keep">“Keep Creating” <b>→</b> “Keep Going”</p>
         </section>
 
         <i className="sketch-sheet-anchor" aria-hidden="true" />
@@ -427,18 +436,6 @@ function SketchPage(props: Props & {
               <WorkCard key={`${work.id}-${index}`} work={work} index={index} categoryLabel={categoryLabel} isVideoWork={isVideoWork} onClick={() => onSelectWork(work)} compact />
             ))}
           </div>
-        </section>
-
-        <i className="sketch-sheet-anchor" aria-hidden="true" />
-        <section className="sketch-sheet">
-          <span className="sketch-tape sketch-sheet-tape" />
-          <PageKick number="04" title="技能标签" sub="skills" />
-          <div className="sketch-skills">
-            {skills.map((skill, index) => (
-              <Rough key={skill} shape={(["underline", "circle", "box"] as const)[index % 3]} seed={91 + index} className="sketch-skill">{skill}</Rough>
-            ))}
-          </div>
-          <p className="sketch-keep">“Keep Creating” <b>→</b> “Keep Going”</p>
         </section>
       </div>
     );
@@ -484,7 +481,6 @@ function SketchPage(props: Props & {
     const decks = (data.profile.pageCopy?.slideList || []).filter((deck) => deck.pdfUrl || deck.fileUrl);
     return (
       <PageSheet number={String(pageIndex + 1).padStart(2, "0")} title={title} sub={page.sub} quote={pageCopy.slides}>
-        <p className="sketch-lead sketch-page-copy">{zhText(pageCopy.slides)}</p>
         <div className="sketch-works sketch-works--slides">
           {decks.map((deck, index) => (
             <button type="button" className="sketch-work-card sketch-slide-card" key={deck.id} onClick={() => onSelectSlide(deck)} data-track={`slides:play:${deck.id}`}>
