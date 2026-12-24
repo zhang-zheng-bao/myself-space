@@ -38,6 +38,7 @@ import EntranceCinematic from "./components/EntranceCinematic";
 import { isReturningFromTool } from "./toolNavigation";
 import { InkCharacter, InkScenery } from "./components/InkTheme";
 import InkIntro from "./components/InkIntro";
+import { AiSkillsIcon, ViewsIcon, WorksIcon } from "./components/HomeStatIcons";
 import { InkArrowIcon, InkBookIcon, InkMailIcon } from "./components/InkIcons";
 import ShibaAssistant from "./components/ShibaAssistant";
 import PostFeed, { ImageReader } from "./components/PostFeed";
@@ -2609,9 +2610,9 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
   const skills = ["短视频运营", "内容策划", "AI工具应用", "原型图绘制", "数据分析", "文案写作"];
   const statCopy = data.profile.pageCopy?.homeStats;
   const stats = [
-    { icon: Play, ...defaultHomeStats.works, value: statCopy?.works?.value || `${Math.max(10, data.works.length)}+`, ...statCopy?.works },
-    { icon: BarChart3, ...defaultHomeStats.plays, ...statCopy?.plays },
-    { icon: Sparkles, ...defaultHomeStats.ai, ...statCopy?.ai },
+    { icon: WorksIcon, ...defaultHomeStats.works, value: statCopy?.works?.value || `${Math.max(10, data.works.length)}+`, ...statCopy?.works },
+    { icon: ViewsIcon, ...defaultHomeStats.plays, ...statCopy?.plays },
+    { icon: AiSkillsIcon, ...defaultHomeStats.ai, ...statCopy?.ai },
   ];
 
   return (
@@ -2623,7 +2624,7 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
         <div className="dashboard-stats">
           {stats.map(({ icon: Icon, value, label, detail }) => (
             <article key={label}>
-              <span className="stat-icon"><Icon size={22} /></span>
+              <span className="stat-icon"><Icon /></span>
               <div><strong>{value}</strong><em>{label}</em><small>{detail}</small></div>
             </article>
           ))}
@@ -2631,7 +2632,7 @@ function IntroDashboard({ data, onSelectWork, onNavigate }: {
       </section>
 
       <section className="dashboard-section">
-        <div className="section-kicker"><span />人生旅途 <b>/</b> LIFE JOURNEY</div>
+        <div className="section-kicker"><span />大学四年 <b>/</b> FOUR YEARS IN COLLEGE</div>
         <CareerTimeline experiences={data.experiences} />
       </section>
 
