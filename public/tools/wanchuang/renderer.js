@@ -149,7 +149,7 @@ function historyFileActions(kind, item, full = false) {
   const controls = document.createElement('div');
   controls.className = 'history-actions';
   if (item.status === '已完成') {
-    controls.append(historyActionButton('download', '下载结果文件', 'download', () => window.webDownloads.downloadItem(kind,item)));
+    controls.append(historyActionButton('download', kind === 'download' ? '重新下载素材' : '下载结果文件', 'download', () => window.webDownloads.downloadItem(kind,item)));
 
   }
   if (kind === 'voice' && item.status === '失败') {

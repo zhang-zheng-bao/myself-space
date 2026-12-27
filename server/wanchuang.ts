@@ -259,7 +259,15 @@ export function registerWanchuang(app:Express,requireAdmin:RequestHandler) {
       }
       const run=()=>s.engine.call(channels[method],payload);
       if(method==='refreshMinimaxModels'){res.json(present(s,s.engine.snapshot().settings.minimax));return;}
+      // jobs:add returns the entire history, including jobs from other tabs.
+      const previousIds = method === 'addJobs' && payload.type === 'download'
+        ? new Set(s.engine.snapshot().jobs.map((job:any) => job.id))
+        : null;
       const result=await (['parseMedia','generateVoice','cloneVoice','refreshMinimaxModels'].includes(method)?limited(run):run());
+      if (previousIds) {
+        const added = result.filter((job:any) => !previousIds.has(job.id));
+        res.set('X-Download-Jobs', added.map((job:any) => job.id).join(','));
+      }
       if(method==='cloneVoice'&&result.profile?.models)saveVoiceCatalog(result.profile.models);
       res.json(present(s,result));
     }catch(error){res.status(400).json({error:scrub(error)});}finally{s.pending--;}

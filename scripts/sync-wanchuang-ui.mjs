@@ -14,7 +14,7 @@ writeFileSync(resolve(target,'index.html'),html);
 let js=readFileSync(resolve(source,'renderer.js'),'utf8');
 js=js.replace('function setActiveView(view) {',"function setActiveView(view) {\n if(view==='settings'){document.getElementById('webStatus').textContent='服务凭证由网站管理员配置，请联系管理员检查应用配置。';return;}")
   .replace("function openHistoryPage(kind, returnView = 'settings')","function openHistoryPage(kind, returnView = 'voice')")
-  .replace("controls.append(historyActionButton('reveal', '查看素材位置', 'folder-search', () => window.clipHarbor.revealHistoryFile(kind, item.id)));","controls.append(historyActionButton('download', '下载结果文件', 'download', () => window.webDownloads.downloadItem(kind,item)));")
+  .replace("controls.append(historyActionButton('reveal', '查看素材位置', 'folder-search', () => window.clipHarbor.revealHistoryFile(kind, item.id)));","controls.append(historyActionButton('download', kind === 'download' ? '重新下载素材' : '下载结果文件', 'download', () => window.webDownloads.downloadItem(kind,item)));")
   .replace("if (full) controls.append(historyActionButton('delete', '删除本地素材', 'trash-2', () => window.clipHarbor.deleteHistoryFiles(kind, item.id), true));",'')
   .replace('本地素材文件和进行中的任务已保留。','已清除当前浏览器的已结束记录。')
   .replace('查看本机保存的声音生成记录。','查看当前浏览器的生成历史。');

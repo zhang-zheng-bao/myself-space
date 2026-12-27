@@ -15,7 +15,22 @@
     const close=document.createElement('button');close.textContent='关闭';close.onclick=()=>dialog.close();dialog.append(close);
     dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
   }
-  window.webDownloads={downloadItem,report};
+  const queue = [];
+  function saveNext() {
+    const file = queue.shift();
+    try { download(file.url, file.name); }
+    catch (error) { report(error); }
+    if (queue.length) setTimeout(saveNext, 350);
+    else saving = false;
+  }
+  let saving = false;
+  function saveFiles(files) {
+    queue.push(...files);
+    if (saving || !queue.length) return;
+    saving = true;
+    saveNext();
+  }
+  window.webDownloads={downloadItem,report,saveFiles};
   window.addEventListener('wanchuang-config',event=>{
     if(typeof state==='undefined')return;
     const next=event.detail;

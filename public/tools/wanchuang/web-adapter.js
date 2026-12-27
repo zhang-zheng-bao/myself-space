@@ -34,13 +34,27 @@
     }
   };
   window.addEventListener('wanchuang-error',e=>status(e.detail,true));
-  async function request(url,options={}) {
+  async function request(url,options={},onSuccess) {
     const response=await fetch(base+url,{credentials:'same-origin',...options});
     const data=await response.json().catch(()=>({error:'应用接口返回异常，请检查服务器部署'}));
     if(!response.ok || data.error)throw new Error(data.error || '应用请求失败');
+    onSuccess?.(response, data);
     return data;
   }
+  const pendingDownloads = new Set();
+  function saveCompleted(jobs) {
+    for (const job of jobs) {
+      if (!pendingDownloads.has(job.id)) continue;
+      if (['失败', '已取消'].includes(job.status)) {
+        pendingDownloads.delete(job.id);
+      } else if (job.status === '已完成' && job.files?.length) {
+        pendingDownloads.delete(job.id);
+        window.webDownloads.saveFiles(job.files);
+      }
+    }
+  }
   function apply(next, notify=true) {
+    saveCompleted(next.jobs || []);
     current=next;
     if(notify){
       for(const fn of listeners.jobs)fn(next.jobs||[]);
@@ -49,7 +63,7 @@
       window.dispatchEvent(new CustomEvent('wanchuang-config',{detail:next.settings.minimax}));
     }
     const missing=Object.entries(next.tools).filter(([,v])=>!v).map(([k])=>({ytDlp:'视频下载组件',ffmpeg:'音频处理组件',browser:'浏览器组件'}[k]));
-    status(missing.length?`服务已连接 · 服务器缺少${missing.join('、')}`:'服务已连接 · 结果可下载，历史按浏览器独立保存');
+    status(missing.length?`服务已连接 · 服务器缺少${missing.join('、')}`:'素材完成后自动下载 · 批量保存请允许浏览器下载多个文件');
     return next;
   }
   async function poll() {
@@ -58,8 +72,26 @@
     try{apply(await request('/state'));}catch(error){status(error.message);}finally{polling=false;}
   }
   async function action(method,payload) {
-    try {const result=await request('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method,payload})});await poll();return result;}
-    catch(error){status(error.message,true);throw error;}
+    try {
+      const result = await request('/action', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({method,payload}),
+      }, (response, data) => {
+        if (method === 'addJobs' && Array.isArray(data)) {
+          const ids = response.headers.get('X-Download-Jobs');
+          if (ids) {
+            for (const id of ids.split(',')) pendingDownloads.add(id);
+            saveCompleted(data);
+          }
+        } else if (method === 'retryJob' && data === true &&
+          current?.jobs.some(job => job.id === payload && job.type !== 'speech')) {
+          pendingDownloads.add(payload);
+        }
+      });
+      await poll();
+      return result;
+    } catch(error){status(error.message,true);throw error;}
   }
   const api={
     async getState(){const next=apply(await request('/state'),false);if(!timer)timer=setInterval(poll,3000);return next;},
