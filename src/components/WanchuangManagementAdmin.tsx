@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import WanchuangImagesAdmin from './WanchuangImagesAdmin';
 
 const base = '/api/admin/tools/wanchuang';
 const button = 'inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-200 hover:border-emerald-600 disabled:opacity-50';
@@ -154,5 +155,12 @@ function OperationManagement() {
   </details>;
 }
 export default function WanchuangManagementAdmin() {
-  return <div className="mt-5 space-y-3"><VoiceManagement /><OperationManagement /><HistoryManagement /></div>;
+  const [imagesLoaded, setImagesLoaded] = useState(false);
+  return <div className="mt-5 space-y-3">
+    <details className={group} onToggle={event => { if (event.currentTarget.open) setImagesLoaded(true); }}>
+      <summary className={summary}><GroupTitle title="AI 生图" description="配置供应商、获取模型，管理前台可用模型与参考图权限" /></summary>
+      {imagesLoaded && <WanchuangImagesAdmin />}
+    </details>
+    <VoiceManagement /><OperationManagement /><HistoryManagement />
+  </div>;
 }

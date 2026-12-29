@@ -7,7 +7,9 @@
   <title>万创核心</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="glass.css">
-<link rel="stylesheet" href="web.css"></head>
+  <link rel="stylesheet" href="web.css">
+  <link rel="stylesheet" href="image-studio.css">
+</head>
 <body data-view="download"><div class="web-status"><a id="sourcePageLink" href="/desk">← 返回来源页</a><span id="webStatus" role="status">正在连接应用服务…</span></div>
   <a class="skip-link" href="#workspaceMain">跳到主要内容</a>
   <div class="app-shell">
@@ -21,6 +23,10 @@
         <button class="feature-tab active" data-view="download" aria-current="page">
           <span class="nav-icon"><i data-lucide="download"></i></span>
           <span class="nav-copy"><strong>素材采集</strong></span>
+        </button>
+        <button class="feature-tab" data-view="images" aria-label="在线 AI 生图" title="在线 AI 生图">
+          <span class="nav-icon"><i data-lucide="image-plus"></i></span>
+          <span class="nav-copy"><strong>在线 AI 生图</strong></span>
         </button>
         <button class="feature-tab" data-view="speech">
           <span class="nav-icon"><i data-lucide="audio-lines"></i></span>
@@ -44,6 +50,10 @@
         <header class="workspace-heading">
           <h1 id="viewTitle">素材采集</h1>
         </header>
+        <section id="imagesView" aria-labelledby="viewTitle" hidden>
+          <p class="wc-image-intro">填写提示词，可选参考图，生成图片并在线预览、下载。</p>
+          <div id="wcImageStudio"></div>
+        </section>
         <div id="downloadView" class="view-stack">
           <section class="panel composer" aria-labelledby="composerTitle">
             <div class="section-heading">
@@ -483,6 +493,7 @@
   </template>
 
   <script src="vendor/lucide.js"></script>
+  <script src="image-studio.js"></script>
   <script src="web-adapter.js"></script><script src="renderer.js"></script><script src="web-downloads.js"></script><script type="module" src="/analytics.js"></script>
 </body>
 </html>

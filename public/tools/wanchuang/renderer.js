@@ -51,6 +51,7 @@ let historyKind = 'voice';
 let historyReturnView = 'settings';
 let voiceEmotion = '';
 const VIEW_COPY = {
+  images: { icon: 'image-plus', title: '在线 AI 生图' },
   download: {
     icon: 'download',
     title: '素材采集',
@@ -297,6 +298,7 @@ function setActiveView(view) {
   document.body.dataset.view = current;
   $('#viewTitle').textContent = copy.title;
   document.title = `${copy.title} · 万创核心`;
+  if (current === 'images') window.openWcImageStudio();
   if (current === 'speech') {
     renderSpeechJobs(state?.jobs || []);
     $('#speechInput').focus();
@@ -1518,7 +1520,7 @@ window.clipHarbor.onCookieStatus((profiles) => {
 initialize().then(() => {
   const params = new URLSearchParams(window.location.search);
   const view = params.get('view');
-  setActiveView(['download', 'speech', 'voice', 'voiceClone'].includes(view) ? view : 'download');
+  setActiveView(['download', 'images', 'speech', 'voice', 'voiceClone'].includes(view) ? view : 'download');
   const requestedMode = params.get('mode');
   if (['video', 'cover', 'both'].includes(requestedMode)) {
     document.querySelector('.segment[data-mode="' + requestedMode + '"]')?.click();

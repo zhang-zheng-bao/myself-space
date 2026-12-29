@@ -40,7 +40,8 @@
 .tb-section-title h3 > svg { color: #62f5ce; }
 .tb-section-title p { color: var(--tb-muted); font-size: 11px; }
 .tb-capabilities { border-top: 1px solid var(--portfolio-line); margin-top: 24px; padding-top: 22px; }
-.tb-capability-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tb-capability-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tb-capability-icon--mint { background: #163c33; color: #74e4c8; }
 .tb-capability { display: flex; align-items: center; gap: 12px; padding: 16px 12px; border: 1px solid #2a3835; border-radius: 11px; background: #10191c; min-width: 0; }
 .tb-capability { color: inherit; text-decoration: none; cursor: pointer; transition: background .18s ease, border-color .18s ease; }
 .tb-capability:hover { background: #192724; border-color: #6b8580; }

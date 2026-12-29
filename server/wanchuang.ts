@@ -7,6 +7,7 @@ import { limited, makeRuntime, runtimeBinaries, safeFile, validateMediaUrl } fro
 import {recordOperation,operationHistory} from './wanchuang-audit';
 import {publicToolCopy} from './public-tool-copy';
 import { readToolSettings, writeToolSettings } from './tool-settings';
+import { registerWanchuangImages } from './wanchuang-images';
 
 const root=path.resolve(process.env.WANCHUANG_DATA_DIR || '.private/wanchuang-jobs');
 const cookieName='wanchuang_session';
@@ -209,6 +210,8 @@ export function registerWanchuang(app:Express,requireAdmin:RequestHandler) {
       s.touched=Date.now();fs.utimesSync(s.directory,new Date(),new Date());res.locals.wanchuang=s;next();
     }catch(error){res.status(503).json({error:scrub(error)});}
   });
+  // Image requests share the browser session, audit and origin checks above.
+  registerWanchuangImages(app, requireAdmin);
   app.get('/api/tools/wanchuang/state',(_req,res)=>{try{res.json(present(res.locals.wanchuang,res.locals.wanchuang.engine.snapshot()));}catch(error){res.status(503).json({error:scrub(error)});}});
   app.post('/api/tools/wanchuang/client-errors',(req,res)=>{
     const messages:Record<string,string>={'minimax-unconfigured':'MiniMax 尚未配置，创建音色未提交','audio-too-large':'参考音频超过 20MB，上传未提交','operation-failed':'前端显示操作失败，请结合相邻接口记录查看原因'};

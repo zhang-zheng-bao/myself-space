@@ -88,7 +88,13 @@ test('HTTP sessions isolate history/downloads; invalid actions never execute',as
     assert.equal((await fetch(base+'/files/download/test-record/0',{headers:{Cookie:other}})).status,404);
     const state=await (await fetch(base+'/state',{headers:{Cookie:cookie}})).text();assert.equal(state.includes(ownerRoot),false);
     const adminBase=`http://127.0.0.1:${address.port}/api/admin/tools/wanchuang`,adminHeaders={Authorization:'test-admin','Content-Type':'application/json'};
-    for(const route of ['/history','/voices','/operations'])assert.equal((await fetch(adminBase+route)).status,401);
+    for(const route of ['/history','/voices','/operations','/images'])assert.equal((await fetch(adminBase+route)).status,401);
+    assert.equal((await fetch(base+'/images')).status,401);
+    assert.equal((await fetch(base+'/images',{headers:{Cookie:cookie,'Sec-Fetch-Site':'cross-site'}})).status,403);
+    const imageCatalog=await fetch(base+'/images',{headers:{Cookie:cookie}});
+    assert.equal(imageCatalog.status,200);
+    assert.equal(imageCatalog.headers.get('cache-control'),'no-store');
+    assert.deepEqual((await imageCatalog.json()).providers,[]);
     const operations=await(await fetch(adminBase+'/operations',{headers:adminHeaders})).json();
     assert.ok(operations.rows.some((row:any)=>row.operation==='parseMedia'&&row.status==='失败'));
     assert.ok(operations.rows.some((row:any)=>row.operation==='cloneVoice'&&row.status==='失败'));

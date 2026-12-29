@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowUpRight, AudioLines, Bookmark, BriefcaseBusiness, Check, ChevronRight, Download, Film, Folder, Grid2X2, Layers3, Link2, Pencil, Plus, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, AudioLines, Bookmark, BriefcaseBusiness, Check, ChevronRight, Download, Film, Folder, Grid2X2, ImagePlus, Layers3, Link2, Pencil, Plus, Search, ShieldCheck, X } from "lucide-react";
 import "./toolbox.css";
 import { toolUrl } from "../toolNavigation";
 
 const categories = ["全部工具", "媒体处理", "创作辅助"];
-export const toolboxApps = [{ id: "wanchuang", name: "万创核心", href: "/tools/wanchuang/index.html", category: "媒体处理", description: "从一条链接开始，收集视频与封面、提取文稿，让灵感成为随手可用的创作素材。", tags: ["视频下载", "语音转写", "素材收集"] }];
+export const toolboxApps = [{ id: "wanchuang", name: "万创核心", href: "/tools/wanchuang/index.html", category: "媒体处理", description: "收集视频与封面、提取文稿，使用提示词或参考图生成图片。", tags: ["视频下载", "语音转写", "素材收集", "在线 AI 生图", "文生图", "图生图"] }];
 export const toolboxCapabilities = [
   { name: "视频下载", detail: "保存画面，收集灵感", icon: Film, tone: "cyan", target: "view=download&mode=video" },
+  { name: "在线 AI 生图", detail: "用文字或参考图创作", icon: ImagePlus, tone: "mint", target: "view=images" },
   { name: "语音转写", detail: "从音视频中提取文稿", icon: AudioLines, tone: "violet", target: "view=speech" },
   { name: "素材收集", detail: "一并收集视频与封面", icon: Folder, tone: "amber", target: "view=download&mode=both" },
 ];
@@ -41,7 +42,7 @@ export default function Toolbox({ description }: { description: string }) {
       <div className="tb-grid">
         {filtered.map(app => <a className="tb-card" key={app.id} href={toolUrl(app.href, "toolbox")} aria-label={`打开${app.name}网页版`}>
           <span className="tb-app-logo" aria-hidden="true"><img src="/tools/wanchuang/assets/clipharbor-logo.png" alt="" width="48" height="48" /></span>
-          <span className="tb-card-copy"><span className="tb-card-name">{app.name}<span className="tb-amber-label">预览版</span></span><span className="tb-card-meta">视频下载 · 语音转写</span></span><ChevronRight size={16} className="tb-card-arrow" />
+          <span className="tb-card-copy"><span className="tb-card-name">{app.name}<span className="tb-amber-label">预览版</span></span><span className="tb-card-meta">视频下载 · 语音转写 · AI 生图</span></span><ChevronRight size={16} className="tb-card-arrow" />
         </a>)}
         {!query && category === "全部工具" && <div className="tb-card tb-coming"><span className="tb-coming-icon"><Plus size={25} /></span><span className="tb-card-copy"><span className="tb-card-name">更多工具</span><span className="tb-card-meta">陆续加入</span></span></div>}
       </div>
