@@ -64,9 +64,9 @@ Windows 服务器可使用已有的 `yt-dlp.exe`、`ffmpeg.exe`，将 `WANCHUANG
 文件按后台保留时长清理：没有运行任务且超过保留时间未使用的会话目录会删除。历史与文件同周期保存，不属于网站作品埋点数据。
 任务及会话在单个 Node 进程内协调，部署时使用一个进程；多实例需要共享队列和会话存储后再启用。
 
-## 在线 AI 生图
+## AI生图
 
-入口：工具箱 → 在线 AI 生图，或打开 `/tools/wanchuang/index.html?view=images`。现有的素材采集、转写和声音入口保持不变。
+入口：工具箱 → AI生图，或打开 `/tools/wanchuang/index.html?view=images`。现有的素材采集、转写和声音入口保持不变。
 
 1. 在管理员后台「应用配置 → 万创核心」中添加生图供应商。填写显示名称、可信的 OpenAI 兼容 HTTPS API 基址（例如 `https://api.openai.com/v1`，不要加 `/models` 或 `/images/generations`）和该供应商的 API Key。沿用网站加密配置，首次部署需设置至少 32 字符的 `TOOL_SETTINGS_SECRET` 或 `ADMIN_SESSION_SECRET`。
 2. 获取模型会查询上游 `GET /models`，并不验证这些模型都能生图。选取支持图片生成的模型，或手动输入模型 ID。仅对支持 `/images/edits` 的模型打开参考图。启用模型和供应商并保存后，前台才能使用。切换基址时需重新填写密钥。

@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="web.css">
   <link rel="stylesheet" href="image-studio.css">
 </head>
-<body data-view="download"><div class="web-status"><a id="sourcePageLink" href="/desk">← 返回来源页</a><span id="webStatus" role="status">正在连接应用服务…</span></div>
+<body data-view="download">
+  <span class="sr-only" id="webStatus" role="status"></span>
   <a class="skip-link" href="#workspaceMain">跳到主要内容</a>
   <div class="app-shell">
     <aside class="app-sidebar">
@@ -24,9 +25,9 @@
           <span class="nav-icon"><i data-lucide="download"></i></span>
           <span class="nav-copy"><strong>素材采集</strong></span>
         </button>
-        <button class="feature-tab" data-view="images" aria-label="在线 AI 生图" title="在线 AI 生图">
+        <button class="feature-tab" data-view="images" aria-label="AI生图" title="AI生图">
           <span class="nav-icon"><i data-lucide="image-plus"></i></span>
-          <span class="nav-copy"><strong>在线 AI 生图</strong></span>
+          <span class="nav-copy"><strong>AI生图</strong></span>
         </button>
         <button class="feature-tab" data-view="speech">
           <span class="nav-icon"><i data-lucide="audio-lines"></i></span>
@@ -41,7 +42,10 @@
           <span class="nav-copy"><strong>声音克隆</strong></span>
         </button>
       </nav>
-      <div class="sidebar-footer"><button class="feature-tab feature-tab-system" data-view="settings" aria-label="偏好设置" title="偏好设置"><span class="nav-icon"><i data-lucide="settings"></i></span></button></div>
+      <div class="sidebar-footer">
+        <a id="sourcePageLink" href="/desk" aria-label="返回来源页" title="返回来源页"><i data-lucide="arrow-left"></i><span class="nav-copy">返回来源页</span></a>
+        <button class="feature-tab feature-tab-system" data-view="settings" aria-label="偏好设置" title="偏好设置"><span class="nav-icon"><i data-lucide="settings"></i></span></button>
+      </div>
 
     </aside>
 
@@ -51,7 +55,6 @@
           <h1 id="viewTitle">素材采集</h1>
         </header>
         <section id="imagesView" aria-labelledby="viewTitle" hidden>
-          <p class="wc-image-intro">填写提示词，可选参考图，生成图片并在线预览、下载。</p>
           <div id="wcImageStudio"></div>
         </section>
         <div id="downloadView" class="view-stack">

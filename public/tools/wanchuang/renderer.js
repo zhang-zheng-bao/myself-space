@@ -51,7 +51,7 @@ let historyKind = 'voice';
 let historyReturnView = 'settings';
 let voiceEmotion = '';
 const VIEW_COPY = {
-  images: { icon: 'image-plus', title: '在线 AI 生图' },
+  images: { icon: 'image-plus', title: 'AI生图' },
   download: {
     icon: 'download',
     title: '素材采集',

@@ -158,7 +158,7 @@ export default function WanchuangManagementAdmin() {
   const [imagesLoaded, setImagesLoaded] = useState(false);
   return <div className="mt-5 space-y-3">
     <details className={group} onToggle={event => { if (event.currentTarget.open) setImagesLoaded(true); }}>
-      <summary className={summary}><GroupTitle title="AI 生图" description="配置供应商、获取模型，管理前台可用模型与参考图权限" /></summary>
+      <summary className={summary}><GroupTitle title="AI生图" description="配置供应商、获取模型，管理前台可用模型与参考图权限" /></summary>
       {imagesLoaded && <WanchuangImagesAdmin />}
     </details>
     <VoiceManagement /><OperationManagement /><HistoryManagement />

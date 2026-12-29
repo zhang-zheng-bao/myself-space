@@ -14,15 +14,18 @@
   function init() {
     root.innerHTML = `
       <div class="wci-layout">
-        <form class="wci-form">
+        <form class="panel composer wci-form">
+          <div class="section-heading"><h2>生成设置</h2>
+            <button class="quiet-button wci-refresh" type="button" title="刷新供应商和模型" aria-label="刷新供应商和模型"><i data-lucide="refresh-cw"></i>刷新模型</button>
+          </div>
+          <div class="wci-models">
           <div class="wci-field">
-            <div class="wci-row"><label for="wciProvider">供应商</label>
-              <button class="wci-refresh" type="button" title="刷新供应商和模型" aria-label="刷新供应商和模型"><i data-lucide="refresh-cw"></i></button>
-            </div>
+            <label for="wciProvider">供应商</label>
             <select id="wciProvider" disabled></select>
-            <p class="wci-config" role="status"></p>
           </div>
           <div class="wci-field"><label for="wciModel">模型</label><select id="wciModel" disabled></select></div>
+          </div>
+          <p class="wci-config" role="status"></p>
           <div class="wci-field"><label for="wciPrompt">提示词</label>
             <textarea required id="wciPrompt" maxlength="4000" rows="5" placeholder="描述你想要的画面；带参考图时，描述要怎么改"></textarea>
           </div>
@@ -30,7 +33,7 @@
             <div id="wciReferenceLabel">参考图（可选，可粘贴）</div>
             <div class="wci-refs" role="group" aria-labelledby="wciReferenceLabel">
               <input type="file" hidden multiple accept="image/png,image/jpeg,image/webp" aria-label="选择参考图">
-              <button class="wci-upload" type="button" aria-label="上传参考图" title="上传参考图，最多 4 张，每张不超过 5 MB"><i data-lucide="upload"></i></button>
+              <button class="wci-upload" type="button" aria-label="上传参考图" title="上传参考图，最多 4 张，每张不超过 5 MB"><i data-lucide="image-plus"></i>选择图片</button>
             </div>
             <p class="wci-refhint"></p><p class="wci-error wci-referror" role="alert"></p>
           </div>
@@ -38,16 +41,16 @@
             <div class="wci-ratios" role="group" aria-labelledby="wciRatioLabel">${ratios.map((ratio, i) => `<button type="button" aria-pressed="${i === 0}">${ratio}</button>`).join('')}</div>
           </div>
           <div class="wci-field"><label for="wciCount">张数</label><select id="wciCount">${[1,2,3,4].map(n => `<option>${n}</option>`).join('')}</select></div>
-          <button class="wci-generate" type="submit" disabled><i data-lucide="sparkles"></i><span>生成图片</span></button>
+          <button class="primary-button wci-generate" type="submit" disabled><i data-lucide="sparkles"></i><span>生成图片</span></button>
           <p class="wci-error wci-result" role="status"></p>
-          <p class="wci-note">图片仅保存在当前浏览器，清除浏览器数据会移除记录。请及时下载。</p>
         </form>
-        <section class="wci-output" aria-label="生成记录">
+        <section class="panel composer wci-output" aria-label="生成记录">
+          <div class="section-heading"><div><h2>生成记录</h2><p>图片仅保存在当前浏览器，请及时下载。</p></div></div>
           <p class="wci-error wci-storage" role="status"></p>
           <div class="wci-progress" role="status" hidden><i data-lucide="loader-circle"></i><span></span></div>
-          <div class="wci-empty"><i data-lucide="image"></i><strong>还没有生成图片</strong><span>填写提示词并生成，图片会显示在这里。</span></div>
+          <div class="empty-state wci-empty"><i data-lucide="image"></i><strong>还没有生成图片</strong><span>填写提示词并生成，图片会显示在这里。</span></div>
           <div class="wci-gallery"></div>
-          <button class="wci-more" type="button" hidden>加载更多</button>
+          <button class="quiet-button wci-more" type="button" hidden>加载更多</button>
         </section>
       </div>
       <dialog class="wci-viewer" aria-label="预览图片"><button type="button" aria-label="关闭预览"><i data-lucide="x"></i></button><img alt=""></dialog>`;
@@ -233,8 +236,8 @@
     card.innerHTML = `<button class="wci-picture" type="button" aria-label="预览大图"><img loading="lazy" alt=""></button>
       <div class="wci-caption"><p></p><small></small>
         <div class="wci-actions">
-          <a><i data-lucide="download"></i>下载</a><button type="button">复用提示词</button><button type="button">作为参考图</button>
-          <button type="button" title="删除记录" aria-label="删除记录"><i data-lucide="trash-2"></i></button>
+          <a class="quiet-button"><i data-lucide="download"></i>下载</a><button class="quiet-button" type="button">复用提示词</button><button class="quiet-button" type="button">作为参考图</button>
+          <button class="quiet-button" type="button" title="删除记录" aria-label="删除记录"><i data-lucide="trash-2"></i></button>
         </div>
       </div>`;
     const [picture, reuse, reference, remove] = card.querySelectorAll('button');
